@@ -81,12 +81,6 @@ const nav = [
   { label: "Executive risk dashboard", icon: Gauge },
 ];
 
-const findings = [
-  { id: "NX-2048", title: "Publicly exposed storage bucket", asset: "prod-customer-data", severity: "Critical", age: "12 min ago" },
-  { id: "NX-2047", title: "Unrestricted inbound security group", asset: "sg-prod-edge-01", severity: "High", age: "38 min ago" },
-  { id: "NX-2046", title: "Outdated runtime detected", asset: "payments-api-cluster", severity: "Medium", age: "1 hr ago" },
-];
-
 function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
@@ -147,11 +141,20 @@ function App() {
     const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
     let cancelled = false;
     setOverviewLoading(true);
-    fetch(`${apiBaseUrl}/api/v1/overview`)
-      .then((r) => { if (!r.ok) throw new Error("API unavailable"); return r.json(); })
-      .then((data: Overview) => {
+    Promise.all([
+      fetch(`${apiBaseUrl}/api/v1/overview`).then((r) => {
+        if (!r.ok) throw new Error("Overview API unavailable");
+        return r.json() as Promise<Overview>;
+      }),
+      fetch(`${apiBaseUrl}/api/v1/vulnerabilities`).then((r) => {
+        if (!r.ok) throw new Error("Vulnerability API unavailable");
+        return r.json() as Promise<Vulnerability[]>;
+      }),
+    ])
+      .then(([overviewData, vulnerabilityData]) => {
         if (cancelled) return;
-        setOverview(data);
+        setOverview(overviewData);
+        if (Array.isArray(vulnerabilityData)) setVulnerabilities(vulnerabilityData);
         setApiState("Connected");
       })
       .catch(() => {
