@@ -4,7 +4,7 @@
 
 NEXUS is a cloud security operations platform built to centralize asset visibility, vulnerability prioritization, threat management, incident response, compliance tracking, and risk workflows.
 
-> **Current stage:** Foundation / v0.1.0. The platform has a working FastAPI backend, a React dashboard, PostgreSQL support, initial JWT authentication, automated tests, and a GitHub Actions CI workflow. Cloud-provider integrations and live cloud telemetry are not connected yet.
+> **Current stage:** Foundation / v0.1.0. The platform has a working FastAPI backend, a React dashboard, PostgreSQL support, initial JWT authentication, automated tests, GitHub Actions CI, and an initial Alembic migration validated against temporary SQLite. Cloud-provider integrations and live cloud telemetry are not connected yet.
 
 ## Product vision
 
@@ -22,6 +22,7 @@ Build a security operations application with six connected capabilities:
 - **Frontend:** React, TypeScript, Vite
 - **Backend:** Python, FastAPI, Pydantic
 - **ORM and persistence:** SQLAlchemy 2.x, PostgreSQL (deployment), SQLite (local/test fallback)
+- **Migrations:** Alembic; initial schema migration tested against isolated SQLite
 - **Authentication:** JWT-based login foundation
 - **Testing:** pytest, FastAPI TestClient, HTTPX
 - **CI:** GitHub Actions
@@ -39,7 +40,10 @@ Build a security operations application with six connected capabilities:
 │   │   ├── routers/
 │   │   ├── database.py
 │   │   └── main.py
+│   ├── migrations/
+│   │   └── versions/
 │   ├── tests/
+│   ├── alembic.ini
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── frontend/
@@ -101,6 +105,20 @@ npm install
 npm run build
 ```
 
+## Database migrations
+
+Alembic is configured under `backend/alembic.ini`, with migration scripts in `backend/migrations/versions`. The initial migration represents the current `nexus_records` and `nexus_users` schema. CI validates that this migration can build the expected schema in an isolated temporary SQLite database.
+
+For a new, empty database, run from the `backend` directory after configuring the intended `DATABASE_URL`:
+
+```bash
+alembic upgrade head
+```
+
+**Existing deployment databases require a separate baseline procedure.** The application currently calls SQLAlchemy `create_all()` during startup, and the deployed database may already contain these tables and user data. Do not run `alembic upgrade head` against that existing database until its schema has been inspected, a verified backup exists, and the baseline has been explicitly stamped at the correct revision. Stamping records the migration baseline; it does not create or validate tables. No migration is automatically run at application startup.
+
+The initial migration has been validated on SQLite in CI; a PostgreSQL migration rehearsal and production rollout have not yet been completed.
+
 ## Health checks
 
 - `GET /api/health` is the liveness endpoint. It confirms that the API process can respond.
@@ -117,7 +135,6 @@ The GitHub Actions workflow runs backend tests and the frontend production build
 - The overview endpoint currently returns static demonstration metrics. They are not live cloud telemetry and must not be interpreted as a real security assessment.
 - The application includes database-backed records and initial JWT authentication. Production identity integration, expanded authorization controls, and operational hardening remain areas for continued development.
 - No AWS account is currently connected. Cloud discovery, provider-native threat feeds, and live cloud posture assessment must not be represented as active integrations.
-- Database tables are currently initialized from SQLAlchemy metadata at application startup. A versioned migration workflow has not yet been introduced; schema evolution needs a controlled migration strategy before production changes.
 - Never commit cloud credentials, API keys, passwords, private keys, database URLs, or real customer data. Store secrets in deployment environment settings and use non-sensitive examples in documentation.
 
 ## Roadmap
@@ -129,7 +146,9 @@ The GitHub Actions workflow runs backend tests and the frontend production build
 - [x] Add automated backend tests for risk and incident workflows
 - [x] Add backend tests for database readiness behavior
 - [x] Add GitHub Actions CI for backend tests and frontend build
-- [ ] Introduce versioned database migrations
+- [x] Add Alembic configuration and initial schema migration with SQLite CI coverage
+- [ ] Rehearse migration against PostgreSQL and safely baseline the existing deployment
+- [ ] Remove runtime schema creation after migration rollout is verified
 - [ ] Expand role-based authorization and security testing
 - [ ] Add structured application logging and operational metrics
 - [ ] Integrate AWS safely using least-privilege access
