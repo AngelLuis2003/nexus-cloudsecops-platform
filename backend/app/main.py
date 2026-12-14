@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.database import SessionLocal, engine, initialize_database
+from app.database import SessionLocal, StoredRecord, engine, initialize_database
 from app.routers.auth import bootstrap_admin, router as auth_router
 from app.routers.assets import router as assets_router, seed_assets
 from app.routers.vulnerabilities import (
@@ -18,9 +18,7 @@ from app.routers.vulnerabilities import (
 from app.routers.threats import router as threats_router, seed_threats
 from app.routers.incidents import router as incidents_router, seed_incidents
 from app.routers.compliance import router as compliance_router, seed_compliance
-from app.routers.risk_correlation import (
-    router as risk_correlation_router,
-)
+from app.routers.risk_correlation import router as risk_correlation_router
 from app.routers.risk_management import router as risk_management_router
 
 
@@ -31,10 +29,7 @@ async def lifespan(app: FastAPI):
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
 
-    print(
-        f"NEXUS_DATABASE_CHECK_OK dialect={engine.dialect.name}",
-        flush=True,
-    )
+    print(f"NEXUS_DATABASE_CHECK_OK dialect={engine.dialect.name}", flush=True)
 
     with SessionLocal() as db:
         bootstrap_admin(db)
@@ -58,9 +53,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         origin.strip()
-        for origin in os.getenv(
-            "FRONTEND_URL", "http://localhost:5173"
-        ).split(",")
+        for origin in os.getenv("FRONTEND_URL", "http://localhost:5173").split(",")
         if origin.strip()
     ],
     allow_credentials=True,
@@ -107,10 +100,7 @@ def readiness() -> HealthResponse:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
     except SQLAlchemyError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Database unavailable",
-        ) from exc
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
 
     return HealthResponse(
         status="ready",
@@ -119,13 +109,59 @@ def readiness() -> HealthResponse:
     )
 
 
+def _records(db, module: str) -> list[dict]:
+    rows = db.scalars(
+        select(StoredRecord).where(StoredRecord.module == module)
+    ).all()
+    return [row.payload for row in rows]
+
+
+def _compliance_score(controls: list[dict]) -> int:
+    if not controls:
+        return 0
+    implemented = sum(item.get("status") == "Implemented" for item in controls)
+    partial = sum(item.get("status") == "Partially implemented" for item in controls)
+    return round(((implemented + partial * 0.5) / len(controls)) * 100)
+
+
 @app.get("/api/v1/overview", response_model=OverviewResponse, tags=["Overview"])
 def overview() -> OverviewResponse:
-    # Demonstration data only. No cloud account is connected at this stage.
+    """Build dashboard metrics from persisted NEXUS records, not hard-coded demo totals."""
+    with SessionLocal() as db:
+        assets = _records(db, "assets")
+        vulnerabilities = _records(db, "vulnerabilities")
+        incidents = _records(db, "incidents")
+        controls = _records(db, "compliance")
+        threats = _records(db, "threats")
+
+    active_vulnerabilities = [
+        item for item in vulnerabilities
+        if item.get("status") not in {"Remediated", "False Positive"}
+    ]
+    active_threats = [
+        item for item in threats
+        if item.get("status") not in {"Resolved", "False Positive"}
+    ]
+
+    severity_rank = {"Critical": 4, "High": 3, "Medium": 2, "Low": 1}
+    highest_severity = max(
+        (item.get("severity", "Low") for item in active_threats),
+        key=lambda severity: severity_rank.get(severity, 0),
+        default="Low",
+    )
+    threat_level = {
+        "Critical": "critical",
+        "High": "elevated",
+        "Medium": "guarded",
+        "Low": "low",
+    }.get(highest_severity, "low")
+
     return OverviewResponse(
-        assets_monitored=1284,
-        critical_findings=7,
-        open_incidents=3,
-        compliance_score=94,
-        threat_level="elevated",
+        assets_monitored=len(assets),
+        critical_findings=sum(
+            item.get("severity") == "Critical" for item in active_vulnerabilities
+        ),
+        open_incidents=sum(item.get("status") != "Resolved" for item in incidents),
+        compliance_score=_compliance_score(controls),
+        threat_level=threat_level,
     )
