@@ -149,3 +149,47 @@ def test_risk_case_can_be_mitigated_and_then_closed(risk_client):
     assert closed.status_code == 200
     assert closed.json()["status"] == "Closed"
     assert len(closed.json()["activity"]) == 3
+
+
+def test_risk_case_updates_are_persisted_and_returned_by_list(risk_client):
+    created = risk_client.post(
+        "/api/v1/risk-cases",
+        json={"asset_id": "NX-ASSET-TEST"},
+    )
+    assert created.status_code == 201
+    case_id = created.json()["id"]
+
+    updated = risk_client.patch(
+        f"/api/v1/risk-cases/{case_id}",
+        json={
+            "owner": "Platform Security",
+            "treatment_plan": "Rotate credentials and restrict network access",
+            "analyst_notes": "Changes reviewed during regression testing",
+        },
+    )
+
+    assert updated.status_code == 200
+    updated_case = updated.json()
+    assert updated_case["owner"] == "Platform Security"
+    assert updated_case["treatment_plan"] == (
+        "Rotate credentials and restrict network access"
+    )
+    assert updated_case["analyst_notes"] == (
+        "Changes reviewed during regression testing"
+    )
+    assert len(updated_case["activity"]) == 4
+
+    listed = risk_client.get("/api/v1/risk-cases")
+
+    assert listed.status_code == 200
+    persisted_case = next(
+        case for case in listed.json() if case["id"] == case_id
+    )
+    assert persisted_case["owner"] == "Platform Security"
+    assert persisted_case["treatment_plan"] == (
+        "Rotate credentials and restrict network access"
+    )
+    assert persisted_case["analyst_notes"] == (
+        "Changes reviewed during regression testing"
+    )
+    assert len(persisted_case["activity"]) == 4
