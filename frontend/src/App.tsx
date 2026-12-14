@@ -89,6 +89,8 @@ const findings = [
 
 function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewRefresh, setOverviewRefresh] = useState(0);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [compliance, setCompliance] = useState<ComplianceOverview | null>(null);
   const [complianceLoading, setComplianceLoading] = useState(false);
@@ -143,11 +145,23 @@ function App() {
 
   useEffect(() => {
     const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    let cancelled = false;
+    setOverviewLoading(true);
     fetch(`${apiBaseUrl}/api/v1/overview`)
       .then((r) => { if (!r.ok) throw new Error("API unavailable"); return r.json(); })
-      .then((data: Overview) => { setOverview(data); setApiState("Connected"); })
-      .catch(() => setApiState("Demo mode"));
-  }, []);
+      .then((data: Overview) => {
+        if (cancelled) return;
+        setOverview(data);
+        setApiState("Connected");
+      })
+      .catch(() => {
+        if (!cancelled) setApiState("API unavailable");
+      })
+      .finally(() => {
+        if (!cancelled) setOverviewLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [overviewRefresh]);
 
   useEffect(() => {
     if (active !== "Asset inventory") return;
@@ -430,11 +444,23 @@ function App() {
   );
 
   const metrics = [
-    { label: "Cloud assets monitored", value: overview?.assets_monitored.toLocaleString() ?? "1,284", change: "+8.2%", icon: Cloud, tone: "cyan" },
-    { label: "Critical vulnerabilities", value: overview?.critical_findings.toString() ?? "07", change: "2 new today", icon: ShieldAlert, tone: "red" },
-    { label: "Open incidents", value: overview?.open_incidents.toString() ?? "03", change: "1 investigating", icon: Siren, tone: "amber" },
-    { label: "Compliance posture", value: `${overview?.compliance_score ?? 94}%`, change: "+2.4% this month", icon: ShieldCheck, tone: "green" },
+    { label: "Cloud assets monitored", value: overview ? overview.assets_monitored.toLocaleString() : "—", change: overview ? "PostgreSQL · API" : "Waiting for API", icon: Cloud, tone: "cyan" },
+    { label: "Critical vulnerabilities", value: overview ? overview.critical_findings.toString() : "—", change: overview ? "Active critical findings" : "Waiting for API", icon: ShieldAlert, tone: "red" },
+    { label: "Open incidents", value: overview ? overview.open_incidents.toString() : "—", change: overview ? "Unresolved incidents" : "Waiting for API", icon: Siren, tone: "amber" },
+    { label: "Compliance posture", value: overview ? `${overview.compliance_score}%` : "—", change: overview ? "NIST control assessment" : "Waiting for API", icon: ShieldCheck, tone: "green" },
   ];
+
+  const priorityFindings = vulnerabilities
+    .filter(item => ["critical", "high"].includes(item.severity.toLowerCase()) && !["remediated", "false positive"].includes(item.status.toLowerCase()))
+    .sort((a, b) => (a.severity.toLowerCase() === "critical" ? 0 : 1) - (b.severity.toLowerCase() === "critical" ? 0 : 1))
+    .slice(0, 5)
+    .map(item => ({
+      id: item.id,
+      title: item.title,
+      asset: item.asset_name,
+      severity: item.severity,
+      age: item.discovered_at ? new Date(item.discovered_at).toLocaleDateString() : "Date unavailable",
+    }));
 
   return (
     <div className="app-shell">
@@ -850,7 +876,7 @@ function App() {
             <div className="hero-foot"><span><span className="live-dot"/> MONITORING ACTIVE</span><span>TELEMETRY PIPELINE <b>DEMO</b></span><span>REGION <b>US-WEST-2</b></span></div>
           </section>
 
-          <section className="section-heading"><div><h3>Security posture</h3><p>Key indicators across your cloud environment</p></div><button className="subtle-button">Last 24 hours <ChevronDown size={14}/></button></section>
+          <section className="section-heading"><div><h3>Security posture</h3><p>Key indicators calculated from persisted security records</p></div><button className="subtle-button" onClick={() => setOverviewRefresh(value => value + 1)} disabled={overviewLoading}><RefreshCw size={14} className={overviewLoading ? "spin" : ""}/> {overviewLoading ? "Refreshing..." : "Refresh metrics"}</button></section>
           <section className="metric-grid">{metrics.map(({ label, value, change, icon: Icon, tone }) => <article className="metric-card" key={label}><div className="metric-top"><span>{label}</span><div className={`metric-icon ${tone}`}><Icon size={17}/></div></div><div className="metric-value">{value}</div><div className="metric-change"><span className={tone === "red" ? "change-alert" : "change-good"}>{change}</span><span>vs. previous period</span></div><div className={`metric-accent ${tone}`}/></article>)}</section>
 
           <section className="middle-grid">
@@ -858,7 +884,7 @@ function App() {
             <article className="panel risk-panel"><div className="panel-heading"><div><h3>Risk distribution</h3><p>Findings by severity</p></div><span className="panel-menu">•••</span></div><div className="donut-wrap"><div className="donut"><div className="donut-center"><strong>128</strong><small>TOTAL FINDINGS</small></div></div></div><div className="risk-legend"><div><span><i className="risk-dot critical"/>Critical</span><b>07 <small>5.5%</small></b></div><div><span><i className="risk-dot high"/>High</span><b>24 <small>18.8%</small></b></div><div><span><i className="risk-dot medium"/>Medium</span><b>56 <small>43.8%</small></b></div><div><span><i className="risk-dot low"/>Low</span><b>41 <small>32.0%</small></b></div></div></article>
           </section>
 
-          <section className="panel findings-panel"><div className="panel-heading"><div><h3>Priority findings</h3><p>Security issues requiring analyst attention</p></div><button className="text-button" onClick={() => setActive("Vulnerability management")}>View all findings <ArrowUpRight size={14}/></button></div><div className="table-wrap"><table><thead><tr><th>FINDING</th><th>AFFECTED ASSET</th><th>SEVERITY</th><th>DETECTED</th><th/></tr></thead><tbody>{findings.map((f) => <tr key={f.id}><td><div className="finding-title">{f.title}<small>{f.id}</small></div></td><td className="asset-name"><Server size={14}/>{f.asset}</td><td><span className={`severity ${f.severity.toLowerCase()}`}><i/>{f.severity}</span></td><td className="muted-cell">{f.age}</td><td><button className="row-action" aria-label={`Open finding ${f.id}`}><ArrowUpRight size={15}/></button></td></tr>)}</tbody></table></div></section>
+          <section className="panel findings-panel"><div className="panel-heading"><div><h3>Priority findings</h3><p>Active critical and high vulnerabilities from the API</p></div><button className="text-button" onClick={() => setActive("Vulnerability management")}>View all findings <ArrowUpRight size={14}/></button></div><div className="table-wrap"><table><thead><tr><th>FINDING</th><th>AFFECTED ASSET</th><th>SEVERITY</th><th>DETECTED</th><th/></tr></thead><tbody>{priorityFindings.length ? priorityFindings.map((f) => <tr key={f.id}><td><div className="finding-title">{f.title}<small>{f.id}</small></div></td><td className="asset-name"><Server size={14}/>{f.asset}</td><td><span className={`severity ${f.severity.toLowerCase()}`}><i/>{f.severity}</span></td><td className="muted-cell">{f.age}</td><td><button className="row-action" aria-label={`Open finding ${f.id}`} onClick={() => setActive("Vulnerability management")}><ArrowUpRight size={15}/></button></td></tr>) : <tr><td colSpan={5} className="muted-cell">{apiState === "Connected" ? "No active critical or high vulnerabilities." : "Connect to the API to load priority findings."}</td></tr>}</tbody></table></div></section>
           </>
           )}
           {riskCaseDraft && (
