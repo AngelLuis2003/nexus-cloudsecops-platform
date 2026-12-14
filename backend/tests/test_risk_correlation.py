@@ -81,19 +81,23 @@ def test_risk_levels_follow_the_defined_thresholds():
     medium = calculate_risk({"criticality": "high"}, [], [])
     high = calculate_risk(
         {"criticality": "high"},
-        [{"severity": "critical", "status": "open"},
-         {"severity": "critical", "status": "open"}],
+        [
+            {"severity": "critical", "status": "open"},
+            {"severity": "critical", "status": "open"},
+        ],
         [],
     )
     critical = calculate_risk(
-        {"criticality": "critical"},
-        [{"severity": "critical", "status": "open"},
-         {"severity": "critical", "status": "open"},
-         {"severity": "critical", "status": "open"}],
+        {"criticality": "critical", "public_exposure": True},
+        [
+            {"severity": "critical", "status": "open"},
+            {"severity": "critical", "status": "open"},
+            {"severity": "critical", "status": "open"},
+        ],
         [],
     )
 
     assert (low["risk_score"], low["risk_level"]) == (5, "Low")
     assert (medium["risk_score"], medium["risk_level"]) == (25, "Medium")
     assert (high["risk_score"], high["risk_level"]) == (55, "High")
-    assert (critical["risk_score"], critical["risk_level"]) == (80, "Critical")
+    assert (critical["risk_score"], critical["risk_level"]) == (85, "Critical")
