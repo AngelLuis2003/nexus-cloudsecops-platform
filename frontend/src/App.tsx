@@ -138,7 +138,7 @@ function App() {
   const [assetRefresh, setAssetRefresh] = useState(0);
 
   useEffect(() => {
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     let cancelled = false;
     setOverviewLoading(true);
     Promise.all([
@@ -168,7 +168,7 @@ function App() {
 
   useEffect(() => {
     if (active !== "Asset inventory") return;
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     let cancelled = false;
     setAssetsLoading(true);
     setAssetsError("");
@@ -182,7 +182,7 @@ function App() {
 
   useEffect(() => {
     if (active !== "Vulnerability management") return;
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     let cancelled = false;
     setVulnLoading(true);
     setVulnError("");
@@ -196,7 +196,7 @@ function App() {
 
   useEffect(() => {
     if (active !== "Threat detection") return;
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     let cancelled = false;
     setThreatLoading(true);
     setThreatError("");
@@ -211,7 +211,7 @@ function App() {
 
   useEffect(() => {
     if (active !== "Incident response") return;
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     let cancelled = false;
     setIncidentLoading(true);
     setIncidentError("");
@@ -225,7 +225,7 @@ function App() {
 
   useEffect(() => {
     if (active !== "Compliance center") return;
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     let cancelled = false;
     setComplianceLoading(true);
     setComplianceError("");
@@ -239,7 +239,7 @@ function App() {
 
   useEffect(() => {
     if (active !== "Executive risk dashboard") return;
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     let cancelled = false;
     setRiskLoading(true);
     setRiskError("");
@@ -274,7 +274,7 @@ function App() {
   }, [active, riskRefresh]);
 
   const updateComplianceControl = async (controlId: string, updates: Partial<ComplianceControl>) => {
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     try {
       const response = await fetch(`${apiBaseUrl}/api/v1/compliance/${encodeURIComponent(controlId)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates)
@@ -302,7 +302,7 @@ function App() {
   const createRiskCase = async () => {
     if (!riskCaseDraft || !riskCaseOwner.trim() || !riskCasePlan.trim()) return;
     const risk = riskCaseDraft;
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     setRiskCaseCreateError("");
     setCreatingRiskCaseFor(risk.asset_id);
     try {
@@ -329,7 +329,7 @@ function App() {
     }
   };
   const updateRiskCase = async (id: string, updates: Partial<Pick<RiskCase, "status" | "owner" | "treatment_plan" | "analyst_notes">> & { reason?: string }) => {
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     setRiskCaseUpdateError("");
     try {
       const response = await fetch(`${apiBaseUrl}/api/v1/risk-cases/${encodeURIComponent(id)}`, {
@@ -346,7 +346,7 @@ function App() {
   };
 
   const updateVulnerabilityStatus = async (id: string, status: Vulnerability["status"]) => {
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     try {
       const response = await fetch(`${apiBaseUrl}/api/v1/vulnerabilities/${encodeURIComponent(id)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
@@ -361,7 +361,7 @@ function App() {
   };
 
   const updateThreatStatus = async (id: string, status: ThreatDetection["status"]) => {
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     try {
       const response = await fetch(`${apiBaseUrl}/api/v1/threats/${encodeURIComponent(id)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
@@ -376,7 +376,7 @@ function App() {
   };
 
   const updateIncident = async (id: string, updates: Partial<Incident>) => {
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     try {
       const response = await fetch(`${apiBaseUrl}/api/v1/incidents/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates) });
       if (!response.ok) throw new Error(`Update failed (${response.status})`);
@@ -392,7 +392,7 @@ function App() {
       setIncidentError("Enter a title (at least 5 characters) and description (at least 10 characters).");
       return;
     }
-    const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     setIncidentSaving(true);
     setIncidentError("");
     try {
