@@ -43,6 +43,6 @@ def test_baseline_migration_creates_expected_schema(tmp_path, monkeypatch):
     assert len(email_indexes) == 1
     assert email_indexes[0]["name"] == "ix_nexus_users_email"
     assert email_indexes[0]["column_names"] == ["email"]
-    assert email_indexes[0]["unique"] is True
+    assert bool(email_indexes[0]["unique"]) is True
 
     engine.dispose()
