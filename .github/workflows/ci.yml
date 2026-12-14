@@ -1,6 +1,7 @@
+
 name: NEXUS CI
 
-on:
+"on":
   push:
     branches:
       - main
@@ -23,8 +24,8 @@ jobs:
       run:
         working-directory: backend
     env:
-      DATABASE_URL: sqlite:///:memory:
-      JWT_SECRET_KEY: ci-only-secret-key-not-for-production
+      DATABASE_URL: "sqlite:///:memory:"
+      JWT_SECRET_KEY: "ci-only-secret-key-not-for-production"
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
