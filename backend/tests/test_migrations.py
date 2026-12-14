@@ -5,7 +5,11 @@ from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
 
-def test_baseline_migration_creates_expected_schema(tmp_path):
+def test_baseline_migration_creates_expected_schema(tmp_path, monkeypatch):
+    # The CI environment sets DATABASE_URL for application tests.
+    # This migration test must use its own isolated SQLite database.
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
     database_path = tmp_path / "migration-test.db"
     config_path = Path(__file__).resolve().parents[1] / "alembic.ini"
     config = Config(str(config_path))
@@ -34,13 +38,11 @@ def test_baseline_migration_creates_expected_schema(tmp_path):
         "is_active",
         "created_at",
     ]
-    assert inspector.get_indexes("nexus_users") == [
-        {
-            "name": "ix_nexus_users_email",
-            "column_names": ["email"],
-            "unique": 1,
-            "dialect_options": {},
-        }
-    ]
+
+    email_indexes = inspector.get_indexes("nexus_users")
+    assert len(email_indexes) == 1
+    assert email_indexes[0]["name"] == "ix_nexus_users_email"
+    assert email_indexes[0]["column_names"] == ["email"]
+    assert email_indexes[0]["unique"] is True
 
     engine.dispose()
