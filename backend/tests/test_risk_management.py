@@ -94,7 +94,11 @@ def test_risk_case_requires_evidence_before_mitigation(risk_client):
 
     assert missing_reason.status_code == 422
     assert short_reason.status_code == 422
-    assert "at least 10 characters" in short_reason.json()["detail"]
+    errors = short_reason.json()["detail"]
+    assert any(
+        "at least 10 characters" in error.get("msg", "")
+        for error in errors
+    )
 
 
 def test_risk_case_must_be_mitigated_or_accepted_before_closing(risk_client):
