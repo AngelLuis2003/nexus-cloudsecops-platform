@@ -1,12 +1,12 @@
-
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import SessionLocal, engine, initialize_database
 from app.routers.auth import bootstrap_admin, router as auth_router
@@ -101,6 +101,24 @@ def health() -> HealthResponse:
     )
 
 
+@app.get("/api/health/ready", response_model=HealthResponse, tags=["System"])
+def readiness() -> HealthResponse:
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable",
+        ) from exc
+
+    return HealthResponse(
+        status="ready",
+        service="nexus-api",
+        timestamp=datetime.now(timezone.utc),
+    )
+
+
 @app.get("/api/v1/overview", response_model=OverviewResponse, tags=["Overview"])
 def overview() -> OverviewResponse:
     # Demonstration data only. No cloud account is connected at this stage.
@@ -111,4 +129,3 @@ def overview() -> OverviewResponse:
         compliance_score=94,
         threat_level="elevated",
     )
-
