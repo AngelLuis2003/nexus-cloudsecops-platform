@@ -106,7 +106,7 @@ jobs:
             exit 1
           fi
 
-          docker exec nexus-restore-validation pg_restore \
+          docker exec --user postgres nexus-restore-validation pg_restore \
             --exit-on-error --no-owner --no-acl \
             --dbname=postgres /backup/nexus-production.restore-test.dump
 
