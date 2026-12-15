@@ -1,0 +1,43 @@
+name: Inspect NEXUS PostgreSQL backup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install PostgreSQL client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Download backup from protected URL
+        env:
+          BACKUP_URL: ${{ secrets.NEXUS_BACKUP_DOWNLOAD_URL }}
+        run: |
+          set -eu
+          test -n "$BACKUP_URL"
+          curl --fail --silent --show-error --location "$BACKUP_URL" --output nexus_cloudsecops_backup.dump
+          test -s nexus_cloudsecops_backup.dump
+          echo "Backup downloaded; size:"
+          stat --format="%s bytes" nexus_cloudsecops_backup.dump
+
+      - name: Inspect archive without restoring
+        run: |
+          set -eu
+          pg_restore --list nexus_cloudsecops_backup.dump > archive-list.txt
+          echo "Archive contents listed successfully."
+          sed -n '1,160p' archive-list.txt
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-backup-inspection
+          path: archive-list.txt
+          if-no-files-found: error
+          retention-days: 7
