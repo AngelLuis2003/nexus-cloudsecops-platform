@@ -1,0 +1,78 @@
+name: Inspect NEXUS Risk Case Records
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-risk-cases:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: temporary-inspection-password
+          POSTGRES_DB: nexus_inspection
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nexus_inspection"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Download backup
+        env:
+          BACKUP_URL: ${{ secrets.NEXUS_BACKUP_DOWNLOAD_URL }}
+        run: |
+          test -n "$BACKUP_URL"
+          curl --fail --silent --show-error --location "$BACKUP_URL" -o /tmp/nexus_backup.dump
+          test -s /tmp/nexus_backup.dump
+
+      - name: Restore into temporary database
+        env:
+          PGPASSWORD: temporary-inspection-password
+        run: |
+          pg_restore --verbose --no-owner --no-acl --exit-on-error \
+            --host 127.0.0.1 --username postgres --dbname nexus_inspection \
+            /tmp/nexus_backup.dump
+
+      - name: Extract Risk Case records
+        env:
+          PGPASSWORD: temporary-inspection-password
+        run: |
+          mkdir -p inspection
+          {
+            echo "NEXUS RISK CASE BACKUP INSPECTION"
+            echo "================================="
+            echo
+            echo "Table columns:"
+            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d nexus_inspection \
+              -c "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='nexus_records' ORDER BY ordinal_position;"
+            echo
+            echo "Risk case count:"
+            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d nexus_inspection \
+              -c "SELECT count(*) AS risk_case_records FROM public.nexus_records WHERE to_jsonb(nexus_records)->>'module' = 'risk_cases';"
+            echo
+            echo "Risk case records (JSON):"
+            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d nexus_inspection \
+              -At -c "SELECT jsonb_pretty(to_jsonb(nexus_records)) FROM public.nexus_records WHERE to_jsonb(nexus_records)->>'module' = 'risk_cases' ORDER BY 1;"
+          } > inspection/risk-cases-report.txt
+
+          cat inspection/risk-cases-report.txt
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-risk-cases-report
+          path: inspection/risk-cases-report.txt
+          if-no-files-found: error
+          retention-days: 7
