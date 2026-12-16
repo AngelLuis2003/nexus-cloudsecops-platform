@@ -2,47 +2,52 @@
 
 **Enterprise Cloud Security Operations Platform**
 
-NEXUS is a portfolio-grade cloud security operations platform designed to bring cloud asset visibility, vulnerability prioritization, threat detection, incident response, and security compliance into one command center.
+NEXUS is a cloud security operations platform built to centralize asset visibility, vulnerability prioritization, threat management, incident response, compliance tracking, and risk workflows.
 
-> **Current stage:** Foundation / v0.1.0. The dashboard currently uses clearly identified demonstration data. No AWS account is connected yet.
+> **Current stage:** Foundation / v0.1.0. The platform has a working FastAPI backend, a React dashboard, PostgreSQL support, initial JWT authentication, automated tests, GitHub Actions CI, and an initial Alembic migration validated against temporary SQLite. Cloud-provider integrations and live cloud telemetry are not connected yet.
 
 ## Product vision
 
-Build a working security operations application with six core modules:
+Build a security operations application with six connected capabilities:
 
-1. **Cloud Asset Inventory** — discover and organize cloud resources.
+1. **Cloud Asset Inventory** — organize and assess cloud resources.
 2. **Vulnerability Management** — track findings and prioritize remediation.
-3. **Threat Detection** — identify suspicious activity through detection rules.
-4. **Incident Response** — investigate, track, and document security incidents.
-5. **Compliance Center** — map security controls and evidence to NIST CSF 2.0.
-6. **Executive Risk Dashboard** — summarize security posture and risk trends.
+3. **Threat Management** — manage threat records and security detections.
+4. **Incident Response** — investigate, update, and document security incidents.
+5. **Compliance Center** — track control implementation and evidence.
+6. **Risk Management** — correlate exposure, vulnerabilities, and threats; manage risk treatment cases and activity history.
 
 ## Technology
 
 - **Frontend:** React, TypeScript, Vite
 - **Backend:** Python, FastAPI, Pydantic
-- **Data:** PostgreSQL (planned)
-- **Delivery:** Docker, GitHub Actions (planned)
-- **Cloud & Infrastructure:** AWS, Terraform (planned)
-- **Quality & Observability:** pytest, OpenTelemetry (planned)
+- **ORM and persistence:** SQLAlchemy 2.x, PostgreSQL (deployment), SQLite (local/test fallback)
+- **Migrations:** Alembic; initial schema migration tested against isolated SQLite
+- **Authentication:** JWT-based login foundation
+- **Testing:** pytest, FastAPI TestClient, HTTPX
+- **CI:** GitHub Actions
+- **Deployment:** Vercel (frontend), Render (API and PostgreSQL)
 
 ## Repository structure
 
 ```text
 .
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── backend/
 │   ├── app/
+│   │   ├── routers/
+│   │   ├── database.py
 │   │   └── main.py
+│   ├── migrations/
+│   │   └── versions/
 │   ├── tests/
-│   │   └── test_api.py
+│   ├── alembic.ini
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── App.tsx
-│   │   ├── main.tsx
-│   │   └── styles.css
-│   ├── index.html
 │   ├── package.json
 │   ├── tsconfig.json
 │   └── vite.config.ts
@@ -65,8 +70,11 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-API health: http://localhost:8000/api/health  
-Interactive API documentation: http://localhost:8000/docs
+Without a `DATABASE_URL`, the backend uses an in-memory SQLite database for local development. To use PostgreSQL, provide a SQLAlchemy-compatible `DATABASE_URL` through the environment. Never commit database credentials.
+
+- API liveness: http://localhost:8000/api/health
+- API readiness: http://localhost:8000/api/health/ready
+- Interactive API documentation: http://localhost:8000/docs
 
 ### 2. Start the frontend
 
@@ -85,33 +93,68 @@ Open the local URL printed by Vite (normally http://localhost:5173).
 From the `backend` directory, with the virtual environment activated:
 
 ```bash
-pytest
+pytest -q
 ```
 
-## Demo data and security
+### 4. Run the frontend production build
 
-The overview endpoint currently returns static demonstration metrics. These values are not live cloud telemetry and must not be interpreted as a real security assessment. AWS integration, authentication, authorization, persistent storage, and production hardening will be implemented in later stages.
+From the `frontend` directory:
 
-Never commit cloud credentials, API keys, passwords, private keys, or real customer data. Use environment variables and example configuration files for local development.
+```bash
+npm install
+npm run build
+```
 
-## Visual direction
+## Database migrations
 
-NEXUS uses a dark security-operations interface with electric blue and cyan accents, high-contrast risk indicators, responsive layouts, and analyst-focused data panels.
+Alembic is configured under `backend/alembic.ini`, with migration scripts in `backend/migrations/versions`. The initial migration represents the current `nexus_records` and `nexus_users` schema. CI validates that this migration can build the expected schema in an isolated temporary SQLite database.
+
+For a new, empty database, run from the `backend` directory after configuring the intended `DATABASE_URL`:
+
+```bash
+alembic upgrade head
+```
+
+**Existing deployment databases require a separate baseline procedure.** The application currently calls SQLAlchemy `create_all()` during startup, and the deployed database may already contain these tables and user data. Do not run `alembic upgrade head` against that existing database until its schema has been inspected, a verified backup exists, and the baseline has been explicitly stamped at the correct revision. Stamping records the migration baseline; it does not create or validate tables. No migration is automatically run at application startup.
+
+The initial migration has been validated on SQLite in CI; a PostgreSQL migration rehearsal and production rollout have not yet been completed.
+
+## Health checks
+
+- `GET /api/health` is the liveness endpoint. It confirms that the API process can respond.
+- `GET /api/health/ready` checks database connectivity with a lightweight query. It returns HTTP 200 when the database is reachable and HTTP 503 when it is unavailable.
+
+These endpoints serve different operational purposes: a live process is not necessarily ready to serve requests that depend on the database.
+
+## Continuous integration
+
+The GitHub Actions workflow runs backend tests and the frontend production build on pushes to the configured development branches and on pull requests targeting `main`. CI uses an isolated SQLite database and a CI-only JWT secret; these values are not production credentials.
+
+## Data, integrations, and security boundaries
+
+- The overview endpoint currently returns static demonstration metrics. They are not live cloud telemetry and must not be interpreted as a real security assessment.
+- The application includes database-backed records and initial JWT authentication. Production identity integration, expanded authorization controls, and operational hardening remain areas for continued development.
+- No AWS account is currently connected. Cloud discovery, provider-native threat feeds, and live cloud posture assessment must not be represented as active integrations.
+- Never commit cloud credentials, API keys, passwords, private keys, database URLs, or real customer data. Store secrets in deployment environment settings and use non-sensitive examples in documentation.
 
 ## Roadmap
 
 - [x] Initialize repository and application structure
-- [x] Build first command-center dashboard interface
-- [x] Add initial FastAPI health and overview endpoints
-- [x] Add initial API tests
-- [ ] Verify frontend build and backend tests locally
-- [ ] Add PostgreSQL data models and migrations
-- [ ] Implement asset inventory and vulnerability workflows
-- [ ] Add threat detection and incident response workflows
-- [ ] Add NIST CSF 2.0 control mapping
-- [ ] Add CI checks, observability, and infrastructure automation
+- [x] Build the command-center dashboard interface
+- [x] Implement FastAPI modules and database persistence foundation
+- [x] Add initial JWT authentication endpoints
+- [x] Add automated backend tests for risk and incident workflows
+- [x] Add backend tests for database readiness behavior
+- [x] Add GitHub Actions CI for backend tests and frontend build
+- [x] Add Alembic configuration and initial schema migration with SQLite CI coverage
+- [ ] Rehearse migration against PostgreSQL and safely baseline the existing deployment
+- [ ] Remove runtime schema creation after migration rollout is verified
+- [ ] Expand role-based authorization and security testing
+- [ ] Add structured application logging and operational metrics
 - [ ] Integrate AWS safely using least-privilege access
+- [ ] Add cloud-native asset discovery and verified telemetry sources
+- [ ] Expand compliance evidence and reporting workflows
 
 ---
 
-NEXUS is an evolving engineering portfolio project. Features and integrations will be documented as they become functional.
+NEXUS is an evolving engineering project. Capabilities, integrations, and operational guarantees are documented as they become implemented and verified.

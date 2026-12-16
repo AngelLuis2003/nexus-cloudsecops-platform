@@ -18,10 +18,34 @@ def test_health_endpoint(client):
     assert response.json()["status"] == "operational"
 
 
-def test_overview_endpoint(client):
+def test_overview_endpoint_uses_persisted_module_records(client):
     response = client.get("/api/v1/overview")
     assert response.status_code == 200
-    assert response.json()["assets_monitored"] > 0
+    data = response.json()
+
+    assert data == {
+        "assets_monitored": 5,
+        "critical_findings": 2,
+        "open_incidents": 3,
+        "compliance_score": 38,
+        "threat_level": "critical",
+    }
+
+
+def test_overview_reflects_vulnerability_remediation(client):
+    updated = client.patch(
+        "/api/v1/vulnerabilities/NX-VULN-001",
+        json={"status": "Remediated"},
+    )
+    assert updated.status_code == 200
+    assert client.get("/api/v1/overview").json()["critical_findings"] == 1
+
+    restored = client.patch(
+        "/api/v1/vulnerabilities/NX-VULN-001",
+        json={"status": "Open"},
+    )
+    assert restored.status_code == 200
+    assert client.get("/api/v1/overview").json()["critical_findings"] == 2
 
 
 def test_asset_inventory_endpoint(client):
