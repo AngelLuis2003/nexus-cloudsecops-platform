@@ -50,6 +50,7 @@ app = FastAPI(
     title="NEXUS CloudSecOps API",
     description="Cloud security operations platform API.",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 
