@@ -23,6 +23,7 @@ from app.routers.compliance import router as compliance_router, seed_compliance
 from app.routers.risk_correlation import router as risk_correlation_router
 from app.routers.risk_management import router as risk_management_router
 from app.routers.users import router as users_router
+from app.routers.observability import observe_request, router as operations_router
 
 
 @asynccontextmanager
@@ -52,6 +53,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.middleware("http")(observe_request)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -74,6 +77,7 @@ app.include_router(compliance_router)
 app.include_router(risk_correlation_router)
 app.include_router(risk_management_router)
 app.include_router(users_router)
+app.include_router(operations_router)
 
 
 class HealthResponse(BaseModel):
