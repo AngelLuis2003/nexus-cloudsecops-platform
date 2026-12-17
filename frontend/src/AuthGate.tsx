@@ -104,7 +104,7 @@ export default function AuthGate() {
         <span><i/> AUTHENTICATED · {user?.email} · {user?.role.toUpperCase()}</span>
         <button type="button" onClick={signOut}>Sign out</button>
       </div>
-      <App />
+      <App currentUserRole={user?.role ?? "viewer"} />
     </>
   );
 }
