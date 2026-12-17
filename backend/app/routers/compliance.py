@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.audit import append_audit_event
 from app.database import StoredRecord, get_db
 
 router = APIRouter(prefix="/api/v1/compliance", tags=["Compliance Center"])
@@ -112,7 +113,31 @@ def update_compliance_control(
         raise HTTPException(status_code=404, detail="Compliance control not found")
     control = ComplianceControl.model_validate(row.payload)
     updates = payload.model_dump(exclude_unset=True)
-    updated = control.model_copy(update={**updates, "last_assessed": datetime.now(timezone.utc)})
+    changes = {
+        key: value for key, value in updates.items()
+        if value is not None and getattr(control, key) != value
+    }
+    if not changes:
+        return build_overview(_load_controls(db))
+
+    updated = control.model_copy(
+        update={**changes, "last_assessed": datetime.now(timezone.utc)}
+    )
     row.payload = updated.model_dump(mode="json")
+    audit_changes = {}
+    for key, value in changes.items():
+        if key == "evidence":
+            audit_changes[key] = {"changed": True}
+        else:
+            audit_changes[key] = {"from": getattr(control, key), "to": value}
+    append_audit_event(
+        db,
+        module="compliance",
+        entity_type="control",
+        entity_id=control_id,
+        action="compliance.control_updated",
+        summary=f"Compliance control {control_id} updated.",
+        changes=audit_changes,
+    )
     db.commit()
     return build_overview(_load_controls(db))
