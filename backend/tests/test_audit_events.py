@@ -74,3 +74,99 @@ def test_audit_event_limit_is_bounded(isolated_db_session):
         assert response.status_code == 422
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_core_module_mutations_append_audit_events_without_copying_sensitive_text(
+    isolated_db_session,
+):
+    isolated_db_session.add_all([
+        StoredRecord(
+            module="compliance",
+            record_id="DE.CM-01",
+            payload={
+                "control_id": "DE.CM-01",
+                "function": "DETECT",
+                "category": "Continuous Monitoring",
+                "title": "Network and service monitoring",
+                "description": "Monitor networks and services.",
+                "status": "Partially implemented",
+                "owner": "Security Operations",
+                "evidence": "Initial sample evidence",
+                "last_assessed": "2026-12-01T10:00:00+00:00",
+            },
+        ),
+        StoredRecord(
+            module="threats",
+            record_id="NX-DET-TEST",
+            payload={
+                "id": "NX-DET-TEST",
+                "rule_id": "NEXUS-TEST-001",
+                "title": "Test detection",
+                "description": "Test detection record",
+                "severity": "High",
+                "asset_id": "NX-ASSET-TEST",
+                "asset_name": "test-asset",
+                "event_type": "test_event",
+                "source": "test fixture",
+                "status": "New",
+                "detected_at": "2026-12-01T10:00:00Z",
+                "evidence": "Do not copy this detection evidence into audit logs.",
+            },
+        ),
+    ])
+    isolated_db_session.commit()
+
+    def override_get_db():
+        yield isolated_db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            incident = client.post(
+                "/api/v1/incidents",
+                json={
+                    "title": "Audit trail test incident",
+                    "description": "Validate the audit event pipeline.",
+                    "severity": "High",
+                    "asset_id": "NX-ASSET-TEST",
+                    "asset_name": "test-asset",
+                    "assigned_to": "Security Analyst",
+                },
+            )
+            compliance = client.patch(
+                "/api/v1/compliance/DE.CM-01",
+                json={
+                    "owner": "Cloud Security",
+                    "evidence": "Sensitive evidence text must not be copied.",
+                },
+            )
+            threat = client.patch(
+                "/api/v1/threats/NX-DET-TEST",
+                json={"status": "Investigating"},
+            )
+            events = client.get("/api/v1/audit-events")
+
+        assert incident.status_code == 201
+        assert compliance.status_code == 200
+        assert threat.status_code == 200
+        assert events.status_code == 200
+
+        audit_events = events.json()
+        actions = {event["action"] for event in audit_events}
+        assert "incident.created" in actions
+        assert "compliance.control_updated" in actions
+        assert "threat.status_updated" in actions
+
+        compliance_event = next(
+            event for event in audit_events
+            if event["action"] == "compliance.control_updated"
+        )
+        assert compliance_event["changes"]["owner"] == {
+            "from": "Security Operations",
+            "to": "Cloud Security",
+        }
+        assert compliance_event["changes"]["evidence"] == {"changed": True}
+        assert "Sensitive evidence text" not in str(compliance_event["changes"])
+        assert compliance_event["actor"] == "Unattributed"
+    finally:
+        app.dependency_overrides.pop(get_db, None)
