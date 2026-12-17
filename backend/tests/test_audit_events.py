@@ -16,7 +16,7 @@ def test_audit_events_are_listed_newest_first_and_filtered(isolated_db_session):
                 "entity_id": "NX-INC-OLDER",
                 "action": "incident.created",
                 "summary": "Older incident created",
-                "actor": "Unattributed",
+                "actor": "qa@nexus.local",
                 "changes": {},
                 "occurred_at": "2026-12-01T10:00:00+00:00",
             },
@@ -179,6 +179,7 @@ def test_core_module_mutations_append_audit_events_without_copying_sensitive_tex
         assert "incident.created" in actions
         assert "compliance.control_updated" in actions
         assert "threat.status_updated" in actions
+        assert "risk_case.created" in actions
         assert "risk_case.updated" in actions
 
         compliance_event = next(
@@ -191,7 +192,7 @@ def test_core_module_mutations_append_audit_events_without_copying_sensitive_tex
         }
         assert compliance_event["changes"]["evidence"] == {"changed": True}
         assert "Sensitive evidence text" not in str(compliance_event["changes"])
-        assert compliance_event["actor"] == "Unattributed"
+        assert compliance_event["actor"] == "qa@nexus.local"
 
         risk_event = next(
             event for event in audit_events

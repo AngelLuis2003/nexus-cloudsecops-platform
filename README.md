@@ -119,16 +119,36 @@ alembic upgrade head
 
 The initial migration has been validated on SQLite in CI; a PostgreSQL migration rehearsal and production rollout have not yet been completed.
 
+## API authentication and access control
+
+All NEXUS business-data endpoints under `/api/v1` require a valid JWT bearer
+token, including inventory, vulnerability, threat, incident, compliance, risk,
+risk-correlation, overview, and audit-event reads and writes. The health and
+readiness probes remain public, as does the login endpoint. The current
+authorization boundary is authenticated-user access; granular role-based
+permissions and user administration are separate follow-up work.
+
+The frontend presents a sign-in gate, validates an existing session through
+`GET /api/v1/auth/me`, and attaches the bearer token to API requests. The
+access token is held in browser `sessionStorage` and is cleared on sign-out or
+when the API rejects the session. Tokens expire after 30 minutes. Use HTTPS
+for all deployed traffic and keep `JWT_SECRET_KEY`, `NEXUS_ADMIN_EMAIL`, and
+`NEXUS_ADMIN_PASSWORD` only in the backend deployment environment.
+
+Audit events now store the authenticated account email as the actor. This
+improves attribution but does not make the application audit feed tamper-proof;
+a separately controlled external log destination and stronger integrity
+controls remain future hardening work.
+
 ## Audit trail
 
 NEXUS exposes a persisted, read-only audit event feed at `GET /api/v1/audit-events`.
 Events are appended in the same database transaction as supported incident, threat,
-risk-case, and compliance mutations. The endpoint supports a module filter and a
+risk-case, vulnerability, and compliance mutations. The endpoint supports a module filter and a
 bounded result limit (`1..500`). Evidence text, response notes, treatment plans,
 and analyst notes are not copied into audit event payloads; the event records only
-whether those text fields changed. Events currently use the explicit actor value
-`Unattributed` because these module mutations do not yet consistently carry an
-authenticated user principal. The feed is an application audit history, not a
+whether those text fields changed. Supported mutation events identify the
+authenticated account by email. The feed is an application audit history, not a
 tamper-proof external logging service.
 
 ## Health checks

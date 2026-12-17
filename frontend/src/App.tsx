@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiFetch } from "./api";
 import {
   Activity, AlertOctagon, ArrowUpRight, Bell, Boxes, CheckCircle2,
   ChevronDown, Cloud, Command, FileCheck2, Gauge, LayoutDashboard,
@@ -150,11 +151,11 @@ function App() {
     let cancelled = false;
     setOverviewLoading(true);
     Promise.all([
-      fetch(`${apiBaseUrl}/api/v1/overview`).then((r) => {
+      apiFetch(`${apiBaseUrl}/api/v1/overview`).then((r) => {
         if (!r.ok) throw new Error("Overview API unavailable");
         return r.json() as Promise<Overview>;
       }),
-      fetch(`${apiBaseUrl}/api/v1/vulnerabilities`).then((r) => {
+      apiFetch(`${apiBaseUrl}/api/v1/vulnerabilities`).then((r) => {
         if (!r.ok) throw new Error("Vulnerability API unavailable");
         return r.json() as Promise<Vulnerability[]>;
       }),
@@ -180,7 +181,7 @@ function App() {
     let cancelled = false;
     setAssetsLoading(true);
     setAssetsError("");
-    fetch(`${apiBaseUrl}/api/v1/assets`)
+    apiFetch(`${apiBaseUrl}/api/v1/assets`)
       .then((response) => { if (!response.ok) throw new Error(`Inventory request failed (${response.status})`); return response.json(); })
       .then((data: CloudAsset[]) => { if (!Array.isArray(data)) throw new Error("Unexpected inventory response"); if (!cancelled) setAssets(data); })
       .catch((error: Error) => { if (!cancelled) setAssetsError(error.message || "Unable to load cloud assets"); })
@@ -194,7 +195,7 @@ function App() {
     let cancelled = false;
     setVulnLoading(true);
     setVulnError("");
-    fetch(`${apiBaseUrl}/api/v1/vulnerabilities`)
+    apiFetch(`${apiBaseUrl}/api/v1/vulnerabilities`)
       .then((response) => { if (!response.ok) throw new Error(`Vulnerability request failed (${response.status})`); return response.json(); })
       .then((data: Vulnerability[]) => { if (!Array.isArray(data)) throw new Error("Unexpected vulnerability response"); if (!cancelled) setVulnerabilities(data); })
       .catch((error: Error) => { if (!cancelled) setVulnError(error.message || "Unable to load vulnerabilities"); })
@@ -208,7 +209,7 @@ function App() {
     let cancelled = false;
     setThreatLoading(true);
     setThreatError("");
-    fetch(`${apiBaseUrl}/api/v1/threats`)
+    apiFetch(`${apiBaseUrl}/api/v1/threats`)
       .then((response) => { if (!response.ok) throw new Error(`Threat request failed (${response.status})`); return response.json(); })
       .then((data: ThreatDetection[]) => { if (!Array.isArray(data)) throw new Error("Unexpected threat response"); if (!cancelled) setThreats(data); })
       .catch((error: Error) => { if (!cancelled) setThreatError(error.message || "Unable to load detections"); })
@@ -223,7 +224,7 @@ function App() {
     let cancelled = false;
     setIncidentLoading(true);
     setIncidentError("");
-    fetch(`${apiBaseUrl}/api/v1/incidents`)
+    apiFetch(`${apiBaseUrl}/api/v1/incidents`)
       .then((response) => { if (!response.ok) throw new Error(`Incident request failed (${response.status})`); return response.json(); })
       .then((data: Incident[]) => { if (!Array.isArray(data)) throw new Error("Unexpected incident response"); if (!cancelled) setIncidents(data); })
       .catch((error: Error) => { if (!cancelled) setIncidentError(error.message || "Unable to load incidents"); })
@@ -237,7 +238,7 @@ function App() {
     let cancelled = false;
     setComplianceLoading(true);
     setComplianceError("");
-    fetch(`${apiBaseUrl}/api/v1/compliance`)
+    apiFetch(`${apiBaseUrl}/api/v1/compliance`)
       .then((response) => { if (!response.ok) throw new Error(`Compliance request failed (${response.status})`); return response.json(); })
       .then((data: ComplianceOverview) => { if (!Array.isArray(data.controls)) throw new Error("Unexpected compliance response"); if (!cancelled) setCompliance(data); })
       .catch((error: Error) => { if (!cancelled) setComplianceError(error.message || "Unable to load compliance assessment"); })
@@ -251,7 +252,7 @@ function App() {
     let cancelled = false;
     setAuditLoading(true);
     setAuditError("");
-    fetch(`${apiBaseUrl}/api/v1/audit-events?limit=250`)
+    apiFetch(`${apiBaseUrl}/api/v1/audit-events?limit=250`)
       .then(response => { if (!response.ok) throw new Error(`Audit event request failed (${response.status})`); return response.json(); })
       .then((data: AuditEvent[]) => {
         if (!Array.isArray(data)) throw new Error("Unexpected audit event response");
@@ -269,13 +270,13 @@ function App() {
     setRiskLoading(true);
     setRiskError("");
     Promise.allSettled([
-      fetch(apiBaseUrl + "/api/v1/assets").then(r => { if (!r.ok) throw new Error("Asset inventory unavailable"); return r.json(); }),
-      fetch(apiBaseUrl + "/api/v1/vulnerabilities").then(r => { if (!r.ok) throw new Error("Vulnerability data unavailable"); return r.json(); }),
-      fetch(apiBaseUrl + "/api/v1/threats").then(r => { if (!r.ok) throw new Error("Threat detection data unavailable"); return r.json(); }),
-      fetch(apiBaseUrl + "/api/v1/incidents").then(r => { if (!r.ok) throw new Error("Incident response data unavailable"); return r.json(); }),
-      fetch(apiBaseUrl + "/api/v1/compliance").then(r => { if (!r.ok) throw new Error("Compliance assessment unavailable"); return r.json(); }),
-      fetch(apiBaseUrl + "/api/v1/risks").then(r => { if (!r.ok) throw new Error("Risk correlation engine unavailable"); return r.json(); }),
-      fetch(apiBaseUrl + "/api/v1/risk-cases").then(r => { if (!r.ok) throw new Error("Risk case management unavailable"); return r.json(); })
+      apiFetch(apiBaseUrl + "/api/v1/assets").then(r => { if (!r.ok) throw new Error("Asset inventory unavailable"); return r.json(); }),
+      apiFetch(apiBaseUrl + "/api/v1/vulnerabilities").then(r => { if (!r.ok) throw new Error("Vulnerability data unavailable"); return r.json(); }),
+      apiFetch(apiBaseUrl + "/api/v1/threats").then(r => { if (!r.ok) throw new Error("Threat detection data unavailable"); return r.json(); }),
+      apiFetch(apiBaseUrl + "/api/v1/incidents").then(r => { if (!r.ok) throw new Error("Incident response data unavailable"); return r.json(); }),
+      apiFetch(apiBaseUrl + "/api/v1/compliance").then(r => { if (!r.ok) throw new Error("Compliance assessment unavailable"); return r.json(); }),
+      apiFetch(apiBaseUrl + "/api/v1/risks").then(r => { if (!r.ok) throw new Error("Risk correlation engine unavailable"); return r.json(); }),
+      apiFetch(apiBaseUrl + "/api/v1/risk-cases").then(r => { if (!r.ok) throw new Error("Risk case management unavailable"); return r.json(); })
     ]).then(([assetResult, vulnerabilityResult, threatResult, incidentResult, complianceResult, riskEngineResult, riskCasesResult]) => {
       if (cancelled) return;
       const failures: string[] = [];
@@ -301,7 +302,7 @@ function App() {
   const updateComplianceControl = async (controlId: string, updates: Partial<ComplianceControl>) => {
     const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     try {
-      const response = await fetch(`${apiBaseUrl}/api/v1/compliance/${encodeURIComponent(controlId)}`, {
+      const response = await apiFetch(`${apiBaseUrl}/api/v1/compliance/${encodeURIComponent(controlId)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates)
       });
       if (!response.ok) throw new Error(`Control update failed (${response.status})`);
@@ -331,7 +332,7 @@ function App() {
     setRiskCaseCreateError("");
     setCreatingRiskCaseFor(risk.asset_id);
     try {
-      const response = await fetch(apiBaseUrl + "/api/v1/risk-cases", {
+      const response = await apiFetch(apiBaseUrl + "/api/v1/risk-cases", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -357,7 +358,7 @@ function App() {
     const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     setRiskCaseUpdateError("");
     try {
-      const response = await fetch(`${apiBaseUrl}/api/v1/risk-cases/${encodeURIComponent(id)}`, {
+      const response = await apiFetch(`${apiBaseUrl}/api/v1/risk-cases/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates)
@@ -373,7 +374,7 @@ function App() {
   const updateVulnerabilityStatus = async (id: string, status: Vulnerability["status"]) => {
     const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     try {
-      const response = await fetch(`${apiBaseUrl}/api/v1/vulnerabilities/${encodeURIComponent(id)}`, {
+      const response = await apiFetch(`${apiBaseUrl}/api/v1/vulnerabilities/${encodeURIComponent(id)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
       });
       if (!response.ok) throw new Error(`Vulnerability update failed (${response.status})`);
@@ -388,7 +389,7 @@ function App() {
   const updateThreatStatus = async (id: string, status: ThreatDetection["status"]) => {
     const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     try {
-      const response = await fetch(`${apiBaseUrl}/api/v1/threats/${encodeURIComponent(id)}`, {
+      const response = await apiFetch(`${apiBaseUrl}/api/v1/threats/${encodeURIComponent(id)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
       });
       if (!response.ok) throw new Error(`Threat status update failed (${response.status})`);
@@ -403,7 +404,7 @@ function App() {
   const updateIncident = async (id: string, updates: Partial<Incident>) => {
     const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
     try {
-      const response = await fetch(`${apiBaseUrl}/api/v1/incidents/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates) });
+      const response = await apiFetch(`${apiBaseUrl}/api/v1/incidents/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates) });
       if (!response.ok) throw new Error(`Update failed (${response.status})`);
       const updated: Incident = await response.json();
       setIncidents(current => current.map(item => item.id === id ? updated : item));
@@ -421,7 +422,7 @@ function App() {
     setIncidentSaving(true);
     setIncidentError("");
     try {
-      const response = await fetch(`${apiBaseUrl}/api/v1/incidents`, {
+      const response = await apiFetch(`${apiBaseUrl}/api/v1/incidents`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: incidentTitle, description: incidentDescription, severity: incidentSeverity, asset_id: incidentAssetId, asset_name: incidentAssetName, assigned_to: incidentAssignee })
       });
@@ -905,7 +906,7 @@ function App() {
               <section className="inventory-summary">
                 <article className="metric-card"><div className="metric-top"><span>Recorded events</span><div className="metric-icon cyan"><Activity size={17}/></div></div><div className="metric-value">{auditEvents.length}</div><div className="metric-change"><span className="change-good">Persisted</span><span>audit records</span></div><div className="metric-accent cyan"/></article>
                 <article className="metric-card"><div className="metric-top"><span>Tracked modules</span><div className="metric-icon green"><Database size={17}/></div></div><div className="metric-value">{new Set(auditEvents.map(event => event.module)).size}</div><div className="metric-change"><span className="change-good">Core workflows</span><span>with audit events</span></div><div className="metric-accent green"/></article>
-                <article className="metric-card"><div className="metric-top"><span>Actor attribution</span><div className="metric-icon amber"><LockKeyhole size={17}/></div></div><div className="metric-value">Pending</div><div className="metric-change"><span className="change-alert">Unattributed</span><span>identity context</span></div><div className="metric-accent amber"/></article>
+                <article className="metric-card"><div className="metric-top"><span>Actor attribution</span><div className="metric-icon amber"><LockKeyhole size={17}/></div></div><div className="metric-value">Active</div><div className="metric-change"><span className="change-good">Authenticated</span><span>account identity</span></div><div className="metric-accent amber"/></article>
                 <article className="metric-card"><div className="metric-top"><span>Visible records</span><div className="metric-icon cyan"><Search size={17}/></div></div><div className="metric-value">{filteredAuditEvents.length}</div><div className="metric-change"><span className="change-good">Filtered view</span><span>of loaded events</span></div><div className="metric-accent cyan"/></article>
               </section>
               <section className="panel inventory-panel">
@@ -933,7 +934,7 @@ function App() {
                   </tbody></table></div>}
                 <div className="inventory-footnote"><span><i className="live-dot"/> API CONNECTED · POSTGRESQL AUDIT EVENTS</span><span>FREE-FORM EVIDENCE AND NOTES ARE NOT COPIED INTO EVENT PAYLOADS</span></div>
               </section>
-              <div className="inventory-state">Actor attribution is not yet connected to authenticated user identity. Events are explicitly marked Unattributed.</div>
+              <div className="inventory-state">Events are attributed to the authenticated account that performed each supported change.</div>
             </section>
           ) : (
           <>

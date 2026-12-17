@@ -8,9 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import append_audit_event
-from app.database import StoredRecord, get_db
+from app.database import StoredRecord, User, get_db
+from app.security import get_current_user
 
-router = APIRouter(prefix="/api/v1/incidents", tags=["Incident Response"])
+router = APIRouter(prefix="/api/v1/incidents", tags=["Incident Response"], dependencies=[Depends(get_current_user)])
 
 
 class IncidentCreate(BaseModel):
@@ -64,7 +65,7 @@ def list_incidents(db: Session = Depends(get_db)) -> list[Incident]:
 
 
 @router.post("", response_model=Incident, status_code=201)
-def create_incident(payload: IncidentCreate, db: Session = Depends(get_db)) -> Incident:
+def create_incident(payload: IncidentCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> Incident:
     now = datetime.now(timezone.utc)
     incident = Incident(**payload.model_dump(), id=f"NX-INC-{uuid4().hex[:8].upper()}", status="Open", response_notes="", created_at=now, updated_at=now)
     db.add(StoredRecord(module="incidents", record_id=incident.id, payload=incident.model_dump(mode="json")))
@@ -75,6 +76,7 @@ def create_incident(payload: IncidentCreate, db: Session = Depends(get_db)) -> I
         entity_id=incident.id,
         action="incident.created",
         summary=f"Incident created: {incident.title}",
+        actor=current_user.email,
         changes={"severity": incident.severity, "asset_id": incident.asset_id},
     )
     db.commit()
@@ -82,7 +84,7 @@ def create_incident(payload: IncidentCreate, db: Session = Depends(get_db)) -> I
 
 
 @router.patch("/{incident_id}", response_model=Incident)
-def update_incident(incident_id: str, payload: IncidentUpdate, db: Session = Depends(get_db)) -> Incident:
+def update_incident(incident_id: str, payload: IncidentUpdate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> Incident:
     row = db.get(StoredRecord, {"module": "incidents", "record_id": incident_id})
     if row is None:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -112,6 +114,7 @@ def update_incident(incident_id: str, payload: IncidentUpdate, db: Session = Dep
         entity_id=incident_id,
         action="incident.updated",
         summary=f"Incident {incident_id} updated.",
+        actor=current_user.email,
         changes=audit_changes,
     )
     db.commit()

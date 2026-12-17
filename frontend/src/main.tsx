@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import AuthGate from "./AuthGate";
 import "./styles.css";
 
 // Register the production service worker so Chromium can install NEXUS as a PWA.
@@ -13,5 +13,5 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><App /></React.StrictMode>,
+  <React.StrictMode><AuthGate /></React.StrictMode>,
 );

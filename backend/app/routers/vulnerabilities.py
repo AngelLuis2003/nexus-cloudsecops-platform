@@ -5,12 +5,15 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database import StoredRecord, get_db
+from app.database import StoredRecord, User, get_db
+from app.security import get_current_user
+from app.audit import append_audit_event
 from app.routers.risk_case_activity import append_risk_case_activity
 
 router = APIRouter(
     prefix="/api/v1/vulnerabilities",
     tags=["Vulnerability Management"],
+    dependencies=[Depends(get_current_user)],
 )
 
 
@@ -88,6 +91,7 @@ def update_vulnerability_status(
     finding_id: str,
     payload: VulnerabilityStatusUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> Vulnerability:
     """Persist an analyst-reviewed vulnerability lifecycle status."""
     row = db.get(StoredRecord, {"module": "vulnerabilities", "record_id": finding_id})
@@ -99,6 +103,16 @@ def update_vulnerability_status(
     if previous_status != payload.status:
         updated_data["status"] = payload.status
         row.payload = updated_data
+        append_audit_event(
+            db,
+            module="vulnerabilities",
+            entity_type="vulnerability",
+            entity_id=finding_id,
+            action="vulnerability.status_updated",
+            summary=f"Vulnerability {finding_id} status changed.",
+            actor=current_user.email,
+            changes={"status": {"from": previous_status, "to": payload.status}},
+        )
         append_risk_case_activity(
             db,
             str(updated_data.get("asset_id", "")),

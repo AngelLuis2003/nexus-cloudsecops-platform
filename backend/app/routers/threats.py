@@ -7,10 +7,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import append_audit_event
-from app.database import StoredRecord, get_db
+from app.database import StoredRecord, User, get_db
+from app.security import get_current_user
 from app.routers.risk_case_activity import append_risk_case_activity
 
-router = APIRouter(prefix="/api/v1/threats", tags=["Threat Detection"])
+router = APIRouter(prefix="/api/v1/threats", tags=["Threat Detection"], dependencies=[Depends(get_current_user)])
 
 
 class ThreatDetection(BaseModel):
@@ -129,6 +130,7 @@ def update_threat_status(
     detection_id: str,
     payload: ThreatStatusUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> ThreatDetection:
     """Persist an analyst-reviewed threat detection lifecycle status."""
     row = db.get(StoredRecord, {"module": "threats", "record_id": detection_id})
@@ -147,6 +149,7 @@ def update_threat_status(
             entity_id=detection_id,
             action="threat.status_updated",
             summary=f"Threat detection {detection_id} status changed.",
+            actor=current_user.email,
             changes={"status": {"from": previous_status, "to": payload.status}},
         )
         append_risk_case_activity(

@@ -6,7 +6,7 @@ from app.database import SessionLocal, StoredRecord
 from app.main import app
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def client():
     with TestClient(app) as test_client:
         yield test_client

@@ -7,9 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import append_audit_event
-from app.database import StoredRecord, get_db
+from app.database import StoredRecord, User, get_db
+from app.security import get_current_user
 
-router = APIRouter(prefix="/api/v1/compliance", tags=["Compliance Center"])
+router = APIRouter(prefix="/api/v1/compliance", tags=["Compliance Center"], dependencies=[Depends(get_current_user)])
 
 ControlStatus = Literal["Implemented", "Partially implemented", "Gap", "Not assessed"]
 
@@ -107,6 +108,7 @@ def update_compliance_control(
     control_id: str,
     payload: ComplianceControlUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> ComplianceOverview:
     row = db.get(StoredRecord, {"module": "compliance", "record_id": control_id})
     if row is None:
@@ -137,6 +139,7 @@ def update_compliance_control(
         entity_id=control_id,
         action="compliance.control_updated",
         summary=f"Compliance control {control_id} updated.",
+        actor=current_user.email,
         changes=audit_changes,
     )
     db.commit()
