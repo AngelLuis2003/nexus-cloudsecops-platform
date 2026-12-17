@@ -9,10 +9,10 @@ from sqlalchemy.orm import Session
 
 from app.audit import append_audit_event
 from app.database import StoredRecord, User, get_db
-from app.security import enforce_role_permissions, get_current_user
+from app.security import require_module_access, get_current_user
 from app.routers.risk_correlation import calculate_risk, load_module_data
 
-router = APIRouter(prefix="/api/v1/risk-cases", tags=["Risk Case Management"], dependencies=[Depends(enforce_role_permissions)])
+router = APIRouter(prefix="/api/v1/risk-cases", tags=["Risk Case Management"], dependencies=[Depends(require_module_access("risk_cases"))])
 
 RiskCaseStatus = Literal["Open", "In Progress", "Mitigated", "Accepted", "Closed"]
 
