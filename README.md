@@ -124,9 +124,7 @@ The initial migration has been validated on SQLite in CI; a PostgreSQL migration
 All NEXUS business-data endpoints under `/api/v1` require a valid JWT bearer
 token, including inventory, vulnerability, threat, incident, compliance, risk,
 risk-correlation, overview, and audit-event reads and writes. The health and
-readiness probes remain public, as does the login endpoint. The current
-authorization boundary is authenticated-user access; granular role-based
-permissions and user administration are separate follow-up work.
+readiness probes remain public, as does the login endpoint. The authorization policy defines three roles: `admin` and `analyst` can read and perform operational changes; `viewer` can read protected business data but cannot create or update records. Unknown role values fail closed. User administration and finer per-module permissions remain follow-up work.
 
 The frontend presents a sign-in gate, validates an existing session through
 `GET /api/v1/auth/me`, and attaches the bearer token to API requests. The
@@ -181,7 +179,8 @@ The GitHub Actions workflow runs backend tests and the frontend production build
 - [x] Add Alembic configuration and initial schema migration with SQLite CI coverage
 - [ ] Rehearse migration against PostgreSQL and safely baseline the existing deployment
 - [ ] Remove runtime schema creation after migration rollout is verified
-- [ ] Expand role-based authorization and security testing
+- [x] Add baseline role-based authorization (admin, analyst, viewer) and read-only viewer enforcement
+- [ ] Add user administration and finer per-module permissions
 - [ ] Add structured application logging and operational metrics
 - [ ] Integrate AWS safely using least-privilege access
 - [ ] Add cloud-native asset discovery and verified telemetry sources
