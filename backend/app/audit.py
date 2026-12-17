@@ -19,9 +19,8 @@ def append_audit_event(
 ) -> None:
     """Append a structured, append-only audit event in the caller's transaction.
 
-    Actor attribution is deliberately explicit: current module endpoints do not
-    consistently provide an authenticated principal, so events are not falsely
-    attributed to a named user.
+    The authenticated actor is supplied by the route handler; this function
+    never infers or fabricates identity.
     """
     event_id = f"NX-AUDIT-{uuid4().hex[:12].upper()}"
     occurred_at = datetime.now(timezone.utc)
