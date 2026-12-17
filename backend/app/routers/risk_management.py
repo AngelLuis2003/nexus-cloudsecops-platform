@@ -8,10 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import append_audit_event
-from app.database import StoredRecord, get_db
+from app.database import StoredRecord, User, get_db
+from app.security import get_current_user
 from app.routers.risk_correlation import calculate_risk, load_module_data
 
-router = APIRouter(prefix="/api/v1/risk-cases", tags=["Risk Case Management"])
+router = APIRouter(prefix="/api/v1/risk-cases", tags=["Risk Case Management"], dependencies=[Depends(get_current_user)])
 
 RiskCaseStatus = Literal["Open", "In Progress", "Mitigated", "Accepted", "Closed"]
 
@@ -85,7 +86,7 @@ def list_risk_cases(db: Session = Depends(get_db)) -> list[RiskCase]:
 
 
 @router.post("", response_model=RiskCase, status_code=201)
-def create_risk_case(payload: RiskCaseCreate, db: Session = Depends(get_db)) -> RiskCase:
+def create_risk_case(payload: RiskCaseCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> RiskCase:
     """Create one treatment case per asset from its latest correlated risk snapshot."""
     existing = db.scalars(
         select(StoredRecord).where(StoredRecord.module == "risk_cases")
@@ -129,6 +130,16 @@ def create_risk_case(payload: RiskCaseCreate, db: Session = Depends(get_db)) -> 
         record_id=case.id,
         payload=case.model_dump(mode="json"),
     ))
+    append_audit_event(
+        db,
+        module="risk_cases",
+        entity_type="risk_case",
+        entity_id=case.id,
+        action="risk_case.created",
+        summary=f"Risk case {case.id} created.",
+        actor=current_user.email,
+        changes={"asset_id": payload.asset_id, "owner": payload.owner},
+    )
     db.commit()
     return case
 
@@ -138,6 +149,7 @@ def update_risk_case(
     case_id: str,
     payload: RiskCaseUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> RiskCase:
     """Update treatment ownership or lifecycle and append an activity entry."""
     row = db.get(StoredRecord, {"module": "risk_cases", "record_id": case_id})
@@ -193,6 +205,7 @@ def update_risk_case(
         entity_id=case_id,
         action="risk_case.updated",
         summary=f"Risk case {case_id} updated.",
+        actor=current_user.email,
         changes=audit_changes,
     )
     db.commit()
