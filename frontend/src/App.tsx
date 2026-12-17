@@ -3,7 +3,7 @@ import {
   Activity, AlertOctagon, ArrowUpRight, Bell, Boxes, CheckCircle2,
   ChevronDown, Cloud, Command, FileCheck2, Gauge, LayoutDashboard,
   LockKeyhole, Radar, Search, Server, Shield, ShieldAlert, ShieldCheck,
-  Siren, Wifi, Zap, RefreshCw, Database, Globe2, AlertTriangle, Menu, X
+  Siren, Wifi, Zap, RefreshCw, Database, Globe2, AlertTriangle, Menu, X, History
 } from "lucide-react";
 
 type CloudAsset = {
@@ -19,6 +19,7 @@ type Incident = { id: string; title: string; description: string; severity: stri
 
 type ComplianceControl = { control_id: string; function: string; category: string; title: string; description: string; status: string; owner: string; evidence: string; last_assessed: string; };
 type ComplianceOverview = { framework: string; score: number; total_controls: number; implemented: number; partial: number; gaps: number; not_assessed: number; controls: ComplianceControl[]; };
+type AuditEvent = { id: string; module: string; entity_type: string; entity_id: string; action: string; summary: string; actor: string; changes: Record<string, unknown>; occurred_at: string; };
 
 type Overview = {
   assets_monitored: number;
@@ -79,6 +80,7 @@ const nav = [
   { label: "Incident response", icon: Siren },
   { label: "Compliance center", icon: FileCheck2 },
   { label: "Executive risk dashboard", icon: Gauge },
+  { label: "Audit trail", icon: History },
 ];
 
 function App() {
@@ -91,6 +93,12 @@ function App() {
   const [complianceError, setComplianceError] = useState("");
   const [complianceSearch, setComplianceSearch] = useState("");
   const [complianceRefresh, setComplianceRefresh] = useState(0);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState("");
+  const [auditRefresh, setAuditRefresh] = useState(0);
+  const [auditSearch, setAuditSearch] = useState("");
+  const [auditModuleFilter, setAuditModuleFilter] = useState("all");
   const [riskLoading, setRiskLoading] = useState(false);
   const [riskError, setRiskError] = useState("");
   const [riskRefresh, setRiskRefresh] = useState(0);
@@ -236,6 +244,23 @@ function App() {
       .finally(() => { if (!cancelled) setComplianceLoading(false); });
     return () => { cancelled = true; };
   }, [active, complianceRefresh]);
+
+  useEffect(() => {
+    if (active !== "Audit trail") return;
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
+    let cancelled = false;
+    setAuditLoading(true);
+    setAuditError("");
+    fetch(`${apiBaseUrl}/api/v1/audit-events?limit=250`)
+      .then(response => { if (!response.ok) throw new Error(`Audit event request failed (${response.status})`); return response.json(); })
+      .then((data: AuditEvent[]) => {
+        if (!Array.isArray(data)) throw new Error("Unexpected audit event response");
+        if (!cancelled) setAuditEvents(data);
+      })
+      .catch((error: Error) => { if (!cancelled) setAuditError(error.message || "Unable to load audit events"); })
+      .finally(() => { if (!cancelled) setAuditLoading(false); });
+    return () => { cancelled = true; };
+  }, [active, auditRefresh]);
 
   useEffect(() => {
     if (active !== "Executive risk dashboard") return;
@@ -415,6 +440,12 @@ function App() {
   const filteredComplianceControls = (compliance?.controls ?? []).filter((control) =>
     [control.control_id, control.function, control.category, control.title, control.description, control.status, control.owner, control.evidence]
       .join(" ").toLowerCase().includes(complianceSearch.toLowerCase())
+  );
+
+  const filteredAuditEvents = auditEvents.filter(event =>
+    (auditModuleFilter === "all" || event.module === auditModuleFilter) &&
+    [event.id, event.module, event.entity_type, event.entity_id, event.action, event.summary, event.actor]
+      .join(" ").toLowerCase().includes(auditSearch.trim().toLowerCase())
   );
 
   const filteredIncidents = incidents.filter((incident) =>
@@ -864,6 +895,45 @@ function App() {
                   </section>
                 </>
               )}
+            </section>
+          ) : active === "Audit trail" ? (
+            <section className="inventory-view audit-trail-view">
+              <section className="welcome-row">
+                <div><div className="eyebrow"><span className="eyebrow-line"/> SECURITY GOVERNANCE / ACTIVITY HISTORY</div><h1>Audit <em>Trail</em></h1><p>Review recorded changes across incidents, detections, risk cases, and compliance controls.</p></div>
+                <div className="date-chip"><History size={15}/> AUDIT EVENTS <span className="live-dot"/> DATABASE-BACKED</div>
+              </section>
+              <section className="inventory-summary">
+                <article className="metric-card"><div className="metric-top"><span>Recorded events</span><div className="metric-icon cyan"><Activity size={17}/></div></div><div className="metric-value">{auditEvents.length}</div><div className="metric-change"><span className="change-good">Persisted</span><span>audit records</span></div><div className="metric-accent cyan"/></article>
+                <article className="metric-card"><div className="metric-top"><span>Tracked modules</span><div className="metric-icon green"><Database size={17}/></div></div><div className="metric-value">{new Set(auditEvents.map(event => event.module)).size}</div><div className="metric-change"><span className="change-good">Core workflows</span><span>with audit events</span></div><div className="metric-accent green"/></article>
+                <article className="metric-card"><div className="metric-top"><span>Actor attribution</span><div className="metric-icon amber"><LockKeyhole size={17}/></div></div><div className="metric-value">Pending</div><div className="metric-change"><span className="change-alert">Unattributed</span><span>identity context</span></div><div className="metric-accent amber"/></article>
+                <article className="metric-card"><div className="metric-top"><span>Visible records</span><div className="metric-icon cyan"><Search size={17}/></div></div><div className="metric-value">{filteredAuditEvents.length}</div><div className="metric-change"><span className="change-good">Filtered view</span><span>of loaded events</span></div><div className="metric-accent cyan"/></article>
+              </section>
+              <section className="panel inventory-panel">
+                <div className="panel-heading inventory-heading"><div><h3>Security activity ledger</h3><p>Newest events first · latest 250 records</p></div><button className="subtle-button" onClick={() => setAuditRefresh(value => value + 1)} disabled={auditLoading}><RefreshCw size={14} className={auditLoading ? "spin" : ""}/> Refresh audit trail</button></div>
+                <div className="inventory-toolbar">
+                  <div className="inventory-search"><Search size={15}/><input aria-label="Search audit events" placeholder="Search by event, record, module or action..." value={auditSearch} onChange={event => setAuditSearch(event.target.value)}/></div>
+                  <select className="incident-select status-select" aria-label="Filter audit events by module" value={auditModuleFilter} onChange={event => setAuditModuleFilter(event.target.value)}>
+                    <option value="all">All modules</option><option value="incidents">Incident response</option><option value="threats">Threat detection</option><option value="risk_cases">Risk management</option><option value="compliance">Compliance</option>
+                  </select>
+                  <span className="inventory-count">{filteredAuditEvents.length} OF {auditEvents.length} EVENTS</span>
+                </div>
+                {auditLoading ? <div className="inventory-state"><span className="loader-dot"/> Loading audit history from API...</div> :
+                  auditError ? <div className="inventory-state error-state"><AlertTriangle size={18}/><div><b>Unable to load audit history</b><small>{auditError}</small></div><button className="subtle-button" onClick={() => setAuditRefresh(value => value + 1)}>Retry</button></div> :
+                  filteredAuditEvents.length === 0 ? <div className="inventory-state">No audit events match the selected filters.</div> :
+                  <div className="table-wrap"><table className="asset-table audit-table"><thead><tr><th>DATE / TIME</th><th>MODULE</th><th>ACTION</th><th>RECORD</th><th>ACTOR</th><th>SUMMARY</th><th>CHANGES</th></tr></thead><tbody>
+                    {filteredAuditEvents.map(event => <tr key={event.id}>
+                      <td className="muted-cell">{new Date(event.occurred_at).toLocaleString()}</td>
+                      <td><span className="environment-tag">{event.module.replace("_", " ")}</span></td>
+                      <td><div className="finding-title">{event.action}</div></td>
+                      <td><div className="provider-cell">{event.entity_id}<small>{event.entity_type}</small></div></td>
+                      <td>{event.actor}</td>
+                      <td>{event.summary}</td>
+                      <td><details><summary>View</summary><pre>{JSON.stringify(event.changes, null, 2)}</pre></details></td>
+                    </tr>)}
+                  </tbody></table></div>}
+                <div className="inventory-footnote"><span><i className="live-dot"/> API CONNECTED · POSTGRESQL AUDIT EVENTS</span><span>FREE-FORM EVIDENCE AND NOTES ARE NOT COPIED INTO EVENT PAYLOADS</span></div>
+              </section>
+              <div className="inventory-state">Actor attribution is not yet connected to authenticated user identity. Events are explicitly marked Unattributed.</div>
             </section>
           ) : (
           <>
