@@ -96,6 +96,16 @@ def test_core_module_mutations_append_audit_events_without_copying_sensitive_tex
             },
         ),
         StoredRecord(
+            module="assets",
+            record_id="NX-ASSET-TEST",
+            payload={
+                "id": "NX-ASSET-TEST",
+                "name": "test-asset",
+                "criticality": "high",
+                "public_exposure": False,
+            },
+        ),
+        StoredRecord(
             module="threats",
             record_id="NX-DET-TEST",
             payload={
@@ -144,11 +154,24 @@ def test_core_module_mutations_append_audit_events_without_copying_sensitive_tex
                 "/api/v1/threats/NX-DET-TEST",
                 json={"status": "Investigating"},
             )
+            risk_case = client.post(
+                "/api/v1/risk-cases",
+                json={"asset_id": "NX-ASSET-TEST", "owner": "Security Team"},
+            )
+            risk_case_update = client.patch(
+                f"/api/v1/risk-cases/{risk_case.json()['id']}",
+                json={
+                    "owner": "Cloud Security",
+                    "analyst_notes": "Private analyst note must not enter the audit feed.",
+                },
+            )
             events = client.get("/api/v1/audit-events")
 
         assert incident.status_code == 201
         assert compliance.status_code == 200
         assert threat.status_code == 200
+        assert risk_case.status_code == 201
+        assert risk_case_update.status_code == 200
         assert events.status_code == 200
 
         audit_events = events.json()
@@ -156,6 +179,7 @@ def test_core_module_mutations_append_audit_events_without_copying_sensitive_tex
         assert "incident.created" in actions
         assert "compliance.control_updated" in actions
         assert "threat.status_updated" in actions
+        assert "risk_case.updated" in actions
 
         compliance_event = next(
             event for event in audit_events
@@ -168,5 +192,16 @@ def test_core_module_mutations_append_audit_events_without_copying_sensitive_tex
         assert compliance_event["changes"]["evidence"] == {"changed": True}
         assert "Sensitive evidence text" not in str(compliance_event["changes"])
         assert compliance_event["actor"] == "Unattributed"
+
+        risk_event = next(
+            event for event in audit_events
+            if event["action"] == "risk_case.updated"
+        )
+        assert risk_event["changes"]["owner"] == {
+            "from": "Security Team",
+            "to": "Cloud Security",
+        }
+        assert risk_event["changes"]["analyst_notes"] == {"changed": True}
+        assert "Private analyst note" not in str(risk_event["changes"])
     finally:
         app.dependency_overrides.pop(get_db, None)
