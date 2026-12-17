@@ -1,4 +1,8 @@
 import pytest
+from types import SimpleNamespace
+
+from app.main import app
+from app.security import get_current_user
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -31,3 +35,13 @@ def isolated_db_session():
         db.close()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def authenticated_api_user():
+    """Keep existing API integration tests authenticated by default."""
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="test-user-0001", email="qa@nexus.local", role="admin", is_active=True
+    )
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
