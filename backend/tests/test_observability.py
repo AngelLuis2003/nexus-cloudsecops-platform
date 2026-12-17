@@ -1,4 +1,3 @@
-import logging
 import json
 
 from fastapi.testclient import TestClient
@@ -8,23 +7,25 @@ from app.security import get_current_user
 from app.routers import observability
 
 
-def test_request_middleware_adds_request_id_and_records_metrics(caplog):
+def test_request_middleware_adds_request_id_and_records_metrics(monkeypatch):
     observability.reset_metrics()
-    with caplog.at_level(logging.INFO, logger="nexus.access"):
-        with TestClient(main.app) as client:
-            response = client.get("/api/health?probe=not-logged")
+    logged_records = []
+    monkeypatch.setattr(observability.logger, "info", logged_records.append)
+
+    with TestClient(main.app) as client:
+        response = client.get("/api/health?probe=not-logged")
 
     assert response.status_code == 200
     assert response.headers.get("X-Request-ID")
     snapshot = observability._metrics_snapshot()
     assert snapshot["requests_total"] >= 1
     assert snapshot["status_counts"]["200"] >= 1
-    records = [record.message for record in caplog.records if record.name == "nexus.access"]
-    assert records
-    payload = json.loads(records[-1])
+    assert logged_records
+    payload = json.loads(logged_records[-1])
     assert payload["event"] == "http_request"
     assert payload["status_code"] == 200
-    assert "probe=not-logged" not in records[-1]
+    assert payload["route"] == "/api/health"
+    assert "probe=not-logged" not in logged_records[-1]
 
 
 def test_admin_can_read_operational_metrics():
