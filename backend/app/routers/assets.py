@@ -4,8 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import StoredRecord, get_db
+from app.security import get_current_user
 
-router = APIRouter(prefix="/api/v1/assets", tags=["Cloud Asset Inventory"])
+router = APIRouter(prefix="/api/v1/assets", tags=["Cloud Asset Inventory"], dependencies=[Depends(get_current_user)])
 
 
 class CloudAsset(BaseModel):
