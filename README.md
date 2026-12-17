@@ -194,3 +194,10 @@ NEXUS is an evolving engineering project. Capabilities, integrations, and operat
 ## Administrator user management
 
 The User management workspace is visible only to administrator accounts. Administrators can create accounts with a minimum 12-character password, assign the `admin`, `analyst`, or `viewer` role, and enable or disable accounts. Account creation and access changes are recorded in the persisted audit trail under the `identity` module. API authorization is enforced server-side; hiding the navigation item is only a usability measure. The API prevents administrators from disabling or demoting their own account and protects the last active administrator from being demoted or disabled. User deletion and password-reset workflows are intentionally not included in this baseline.
+
+
+## Operational observability
+
+The API emits structured JSON access logs for each HTTP request, including a generated request ID, method, matched route template, response status, and elapsed time. It deliberately excludes authorization headers, cookies, request bodies, and query-string values. The response includes the same `X-Request-ID` for correlation.
+
+Administrators can retrieve process-local operational metrics from `GET /api/v1/operations/metrics`: total requests, response status counts, a bounded recent latency sample, average latency, p95 latency, and process uptime. The endpoint is restricted to administrator accounts. Metrics are held in memory, reset when the process restarts, and are not aggregated across multiple API instances; they are operational diagnostics, not a durable monitoring or billing source.
