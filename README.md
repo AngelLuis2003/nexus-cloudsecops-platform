@@ -189,3 +189,8 @@ The GitHub Actions workflow runs backend tests and the frontend production build
 ---
 
 NEXUS is an evolving engineering project. Capabilities, integrations, and operational guarantees are documented as they become implemented and verified.
+
+
+## Administrator user management
+
+The User management workspace is visible only to administrator accounts. Administrators can create accounts with a minimum 12-character password, assign the `admin`, `analyst`, or `viewer` role, and enable or disable accounts. Account creation and access changes are recorded in the persisted audit trail under the `identity` module. API authorization is enforced server-side; hiding the navigation item is only a usability measure. The API prevents administrators from disabling or demoting their own account and protects the last active administrator from being demoted or disabled. User deletion and password-reset workflows are intentionally not included in this baseline.
