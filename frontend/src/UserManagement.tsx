@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { apiFetch } from "./api";
 import { RefreshCw, ShieldCheck, UserPlus, Users, UserX } from "lucide-react";
 
@@ -33,7 +34,7 @@ export default function UserManagement() {
 
   useEffect(() => { void loadUsers(); }, [loadUsers]);
 
-  async function createUser(event: React.FormEvent<HTMLFormElement>) {
+  async function createUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true); setError(""); setNotice("");
     try {
