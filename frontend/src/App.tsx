@@ -22,6 +22,7 @@ type Incident = { id: string; title: string; description: string; severity: stri
 type ComplianceControl = { control_id: string; function: string; category: string; title: string; description: string; status: string; owner: string; evidence: string; last_assessed: string; };
 type ComplianceOverview = { framework: string; score: number; total_controls: number; implemented: number; partial: number; gaps: number; not_assessed: number; controls: ComplianceControl[]; };
 type AuditEvent = { id: string; module: string; entity_type: string; entity_id: string; action: string; summary: string; actor: string; changes: Record<string, unknown>; occurred_at: string; };
+type AuditIntegrity = { status: "verified" | "partial" | "compromised" | "empty"; total_events: number; verified_events: number; unsigned_events: number; invalid_events: number; checked_at: string; };
 
 type Overview = {
   assets_monitored: number;
@@ -102,6 +103,9 @@ function App({ currentUserRole }: { currentUserRole: string }) {
   const [auditRefresh, setAuditRefresh] = useState(0);
   const [auditSearch, setAuditSearch] = useState("");
   const [auditModuleFilter, setAuditModuleFilter] = useState("all");
+  const [auditIntegrity, setAuditIntegrity] = useState<AuditIntegrity | null>(null);
+  const [auditIntegrityError, setAuditIntegrityError] = useState("");
+  const [auditIntegrityLoading, setAuditIntegrityLoading] = useState(false);
   const [riskLoading, setRiskLoading] = useState(false);
   const [riskError, setRiskError] = useState("");
   const [riskRefresh, setRiskRefresh] = useState(0);
@@ -264,6 +268,24 @@ function App({ currentUserRole }: { currentUserRole: string }) {
       .finally(() => { if (!cancelled) setAuditLoading(false); });
     return () => { cancelled = true; };
   }, [active, auditRefresh]);
+
+  useEffect(() => {
+    if (active !== "Audit trail" || currentUserRole !== "admin") return;
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
+    let cancelled = false;
+    setAuditIntegrityLoading(true);
+    setAuditIntegrityError("");
+    apiFetch(`${apiBaseUrl}/api/v1/audit-events/integrity`)
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.detail || `Integrity verification failed (${response.status})`);
+        return payload as AuditIntegrity;
+      })
+      .then(data => { if (!cancelled) setAuditIntegrity(data); })
+      .catch((error: Error) => { if (!cancelled) setAuditIntegrityError(error.message || "Unable to verify audit integrity"); })
+      .finally(() => { if (!cancelled) setAuditIntegrityLoading(false); });
+    return () => { cancelled = true; };
+  }, [active, auditRefresh, currentUserRole]);
 
   useEffect(() => {
     if (active !== "Executive risk dashboard") return;
@@ -913,6 +935,26 @@ function App({ currentUserRole }: { currentUserRole: string }) {
                 <article className="metric-card"><div className="metric-top"><span>Actor attribution</span><div className="metric-icon amber"><LockKeyhole size={17}/></div></div><div className="metric-value">Active</div><div className="metric-change"><span className="change-good">Authenticated</span><span>account identity</span></div><div className="metric-accent amber"/></article>
                 <article className="metric-card"><div className="metric-top"><span>Visible records</span><div className="metric-icon cyan"><Search size={17}/></div></div><div className="metric-value">{filteredAuditEvents.length}</div><div className="metric-change"><span className="change-good">Filtered view</span><span>of loaded events</span></div><div className="metric-accent cyan"/></article>
               </section>
+              {currentUserRole === "admin" && (
+                <section className="panel inventory-panel audit-integrity-panel">
+                  <div className="panel-heading inventory-heading">
+                    <div><h3>Audit integrity verification</h3><p>Cryptographic verification of signed audit-event content</p></div>
+                    <button className="subtle-button" onClick={() => setAuditRefresh(value => value + 1)} disabled={auditIntegrityLoading}><RefreshCw size={14} className={auditIntegrityLoading ? "spin" : ""}/> Verify again</button>
+                  </div>
+                  {auditIntegrityLoading ? <div className="inventory-state">Verifying audit signatures...</div> :
+                    auditIntegrityError ? <div className="inventory-state error-state"><AlertTriangle size={17}/>{auditIntegrityError}</div> :
+                    auditIntegrity && <div className="audit-integrity-content">
+                      <div className={`audit-integrity-status ${auditIntegrity.status}`}><span className="audit-integrity-indicator"/><strong>{auditIntegrity.status === "verified" ? "SIGNATURES VERIFIED" : auditIntegrity.status === "partial" ? "PARTIAL VERIFICATION" : auditIntegrity.status === "compromised" ? "INTEGRITY FAILURE DETECTED" : "NO AUDIT EVENTS"}</strong></div>
+                      <div className="audit-integrity-counts">
+                        <span><b>{auditIntegrity.verified_events}</b> Verified</span>
+                        <span><b>{auditIntegrity.unsigned_events}</b> Legacy / unsigned</span>
+                        <span><b>{auditIntegrity.invalid_events}</b> Invalid signatures</span>
+                        <span><b>{auditIntegrity.total_events}</b> Total checked</span>
+                      </div>
+                      <p>Last checked {new Date(auditIntegrity.checked_at).toLocaleString()}. HMAC-SHA256 detects changes to signed event content; this check does not prove that records have never been deleted or reordered.</p>
+                    </div>}
+                </section>
+              )}
               <section className="panel inventory-panel">
                 <div className="panel-heading inventory-heading"><div><h3>Security activity ledger</h3><p>Newest events first · latest 250 records</p></div><button className="subtle-button" onClick={() => setAuditRefresh(value => value + 1)} disabled={auditLoading}><RefreshCw size={14} className={auditLoading ? "spin" : ""}/> Refresh audit trail</button></div>
                 <div className="inventory-toolbar">

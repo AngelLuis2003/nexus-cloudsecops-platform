@@ -482,3 +482,18 @@ body{zoom:1.12}
 .user-management-view .incident-select{max-width:150px}
 @media(max-width:900px){.user-create-form{grid-template-columns:1fr 1fr}.user-create-form button{width:max-content}}
 @media(max-width:560px){.user-create-form{grid-template-columns:1fr}.user-create-form button{width:100%}}
+
+
+/* Audit event integrity verification */
+.audit-integrity-content{display:grid;grid-template-columns:minmax(180px,1fr) 2fr;gap:14px 22px;align-items:center;padding:16px 20px}
+.audit-integrity-status{display:flex;align-items:center;gap:10px;font:11px 'DM Mono',monospace;letter-spacing:.08em}
+.audit-integrity-indicator{width:9px;height:9px;border-radius:50%;background:#8293a4;box-shadow:0 0 10px currentColor}
+.audit-integrity-status.verified{color:#65d9b1}.audit-integrity-status.verified .audit-integrity-indicator{background:#45d6a3}
+.audit-integrity-status.partial{color:#e8bb6b}.audit-integrity-status.partial .audit-integrity-indicator{background:#e8bb6b}
+.audit-integrity-status.compromised{color:#ff7373}.audit-integrity-status.compromised .audit-integrity-indicator{background:#ff6464}
+.audit-integrity-status.empty{color:#9aafc1}
+.audit-integrity-counts{display:flex;flex-wrap:wrap;gap:12px 22px;color:#91a9bd;font-size:10px}
+.audit-integrity-counts span{display:flex;gap:6px;align-items:baseline}
+.audit-integrity-counts b{color:#e4f1fa;font:600 16px 'DM Mono',monospace}
+.audit-integrity-content>p{grid-column:1/-1;margin:0;color:#7892a8;font-size:10px;line-height:1.6}
+@media(max-width:700px){.audit-integrity-content{grid-template-columns:1fr}.audit-integrity-content>p{grid-column:auto}}
