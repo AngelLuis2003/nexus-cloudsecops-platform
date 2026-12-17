@@ -119,6 +119,18 @@ alembic upgrade head
 
 The initial migration has been validated on SQLite in CI; a PostgreSQL migration rehearsal and production rollout have not yet been completed.
 
+## Audit trail
+
+NEXUS exposes a persisted, read-only audit event feed at `GET /api/v1/audit-events`.
+Events are appended in the same database transaction as supported incident, threat,
+risk-case, and compliance mutations. The endpoint supports a module filter and a
+bounded result limit (`1..500`). Evidence text, response notes, treatment plans,
+and analyst notes are not copied into audit event payloads; the event records only
+whether those text fields changed. Events currently use the explicit actor value
+`Unattributed` because these module mutations do not yet consistently carry an
+authenticated user principal. The feed is an application audit history, not a
+tamper-proof external logging service.
+
 ## Health checks
 
 - `GET /api/health` is the liveness endpoint. It confirms that the API process can respond.
