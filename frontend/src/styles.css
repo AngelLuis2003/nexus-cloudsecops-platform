@@ -467,3 +467,18 @@ body{zoom:1.12}
 .auth-session-bar span{display:flex;align-items:center;gap:8px}
 .auth-session-bar button{padding:6px 11px;border:1px solid #31536a;border-radius:6px;background:transparent;color:#c9e3ef;font-size:10px;cursor:pointer}
 @media(max-width:600px){.auth-card{padding:28px 22px}.auth-session-bar{justify-content:space-between;padding:9px 12px;font-size:8px}}
+
+
+/* Administrator user management workspace */
+.user-create-form{display:grid;grid-template-columns:1.1fr 1.2fr 1fr auto;align-items:end;gap:13px;padding:18px 20px}
+.user-create-form label{display:grid;gap:7px;color:#91a9bd;font:9px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase}
+.user-create-form input,.user-create-form select{width:100%;height:38px;box-sizing:border-box;padding:0 10px;border:1px solid #29445a;border-radius:5px;background:#0e1c2b;color:#e5f0fa;font:11px 'DM Sans',sans-serif;outline:none}
+.user-create-form input:focus,.user-create-form select:focus{border-color:#269bb5;box-shadow:0 0 0 3px #21c7e812}
+.user-create-form button{height:38px;white-space:nowrap}
+.user-management-notice{margin:12px 20px;padding:10px 12px;border:1px solid #286b5b;border-radius:5px;background:#10271f;color:#7ce0b7;font-size:11px}
+.user-management-view .inventory-panel+.inventory-panel{margin-top:18px}
+.user-management-view .table-wrap{overflow-x:auto}
+.user-management-view table{min-width:720px}
+.user-management-view .incident-select{max-width:150px}
+@media(max-width:900px){.user-create-form{grid-template-columns:1fr 1fr}.user-create-form button{width:max-content}}
+@media(max-width:560px){.user-create-form{grid-template-columns:1fr}.user-create-form button{width:100%}}
