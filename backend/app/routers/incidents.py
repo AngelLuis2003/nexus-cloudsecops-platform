@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.audit import append_audit_event
 from app.database import StoredRecord, get_db
 
 router = APIRouter(prefix="/api/v1/incidents", tags=["Incident Response"])
@@ -67,6 +68,15 @@ def create_incident(payload: IncidentCreate, db: Session = Depends(get_db)) -> I
     now = datetime.now(timezone.utc)
     incident = Incident(**payload.model_dump(), id=f"NX-INC-{uuid4().hex[:8].upper()}", status="Open", response_notes="", created_at=now, updated_at=now)
     db.add(StoredRecord(module="incidents", record_id=incident.id, payload=incident.model_dump(mode="json")))
+    append_audit_event(
+        db,
+        module="incidents",
+        entity_type="incident",
+        entity_id=incident.id,
+        action="incident.created",
+        summary=f"Incident created: {incident.title}",
+        changes={"severity": incident.severity, "asset_id": incident.asset_id},
+    )
     db.commit()
     return incident
 
@@ -78,7 +88,31 @@ def update_incident(incident_id: str, payload: IncidentUpdate, db: Session = Dep
         raise HTTPException(status_code=404, detail="Incident not found")
     incident = Incident.model_validate(row.payload)
     updates = payload.model_dump(exclude_unset=True)
-    updated = incident.model_copy(update={**updates, "updated_at": datetime.now(timezone.utc)})
+    changes = {
+        key: value for key, value in updates.items()
+        if value is not None and getattr(incident, key) != value
+    }
+    if not changes:
+        return incident
+
+    updated = incident.model_copy(
+        update={**changes, "updated_at": datetime.now(timezone.utc)}
+    )
     row.payload = updated.model_dump(mode="json")
+    audit_changes = {}
+    for key, value in changes.items():
+        if key == "response_notes":
+            audit_changes[key] = {"changed": True}
+        else:
+            audit_changes[key] = {"from": getattr(incident, key), "to": value}
+    append_audit_event(
+        db,
+        module="incidents",
+        entity_type="incident",
+        entity_id=incident_id,
+        action="incident.updated",
+        summary=f"Incident {incident_id} updated.",
+        changes=audit_changes,
+    )
     db.commit()
     return updated

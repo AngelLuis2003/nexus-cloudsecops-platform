@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.audit import append_audit_event
 from app.database import StoredRecord, get_db
 from app.routers.risk_case_activity import append_risk_case_activity
 
@@ -139,6 +140,15 @@ def update_threat_status(
     if previous_status != payload.status:
         updated_data["status"] = payload.status
         row.payload = updated_data
+        append_audit_event(
+            db,
+            module="threats",
+            entity_type="detection",
+            entity_id=detection_id,
+            action="threat.status_updated",
+            summary=f"Threat detection {detection_id} status changed.",
+            changes={"status": {"from": previous_status, "to": payload.status}},
+        )
         append_risk_case_activity(
             db,
             str(updated_data.get("asset_id", "")),

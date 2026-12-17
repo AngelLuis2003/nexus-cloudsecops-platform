@@ -9,6 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import SessionLocal, StoredRecord, engine, initialize_database
+from app.routers.audit import router as audit_router
 from app.routers.auth import bootstrap_admin, router as auth_router
 from app.routers.assets import router as assets_router, seed_assets
 from app.routers.vulnerabilities import (
@@ -61,6 +62,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(audit_router)
 app.include_router(auth_router)
 app.include_router(assets_router)
 app.include_router(vulnerabilities_router)

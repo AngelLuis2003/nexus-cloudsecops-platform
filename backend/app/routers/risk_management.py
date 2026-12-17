@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.audit import append_audit_event
 from app.database import StoredRecord, get_db
 from app.routers.risk_correlation import calculate_risk, load_module_data
 
@@ -179,5 +180,20 @@ def update_risk_case(
     updated = RiskCase.model_validate(updated_data)
 
     row.payload = updated.model_dump(mode="json")
+    audit_changes = {}
+    for key, value in changes.items():
+        if key in {"treatment_plan", "analyst_notes"}:
+            audit_changes[key] = {"changed": True}
+        else:
+            audit_changes[key] = {"from": getattr(case, key), "to": value}
+    append_audit_event(
+        db,
+        module="risk_cases",
+        entity_type="risk_case",
+        entity_id=case_id,
+        action="risk_case.updated",
+        summary=f"Risk case {case_id} updated.",
+        changes=audit_changes,
+    )
     db.commit()
     return updated
