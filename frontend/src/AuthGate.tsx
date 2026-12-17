@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import App from "./App";
 
 type AuthenticatedUser = { id: string; email: string; role: string; is_active: boolean };
