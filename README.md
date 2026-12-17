@@ -204,3 +204,12 @@ Administrators can retrieve process-local operational metrics from `GET /api/v1/
 
 
 The administrator-only Operations metrics workspace presents the API metrics endpoint in the frontend, including request totals, recent latency sample size, average and p95 latency, HTTP response-code distribution, and process uptime. The values remain process-local diagnostics and are not durable or aggregated across instances.
+
+
+## Audit event integrity verification
+
+NEXUS can optionally sign newly appended audit events with HMAC-SHA256. Configure a dedicated `AUDIT_SIGNING_KEY` in the backend hosting environment (Render), using at least 32 bytes of high-entropy random data. Keep this key separate from `JWT_SECRET_KEY`; never commit it to Git or expose it to the frontend. Keep the same key across deploys and backups. Replacing or losing the key makes previously signed events unverifiable; plan any key rotation as an explicit operational migration.
+
+If `AUDIT_SIGNING_KEY` is absent or shorter than 32 bytes, normal application writes continue and new audit events are stored unsigned. The administrator integrity report marks these as unsigned/partial. If signed events exist but the key is unavailable, the report says verification is unavailable rather than falsely declaring tampering. Existing historical unsigned events remain readable and are never represented as verified.
+
+This control detects changes to the content of signed events. HMAC alone does not prove that records were never deleted, reordered, rolled back, or that the application and signing key were never compromised. Independent immutable/off-site log storage is a separate control.

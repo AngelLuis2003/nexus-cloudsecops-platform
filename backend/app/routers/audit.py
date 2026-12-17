@@ -5,15 +5,10 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.audit import audit_integrity_report
 from app.database import StoredRecord, User, get_db
 from app.security import get_current_user, require_module_access
 
-router = APIRouter(
-    prefix="/api/v1/audit-events",
-    tags=["Audit Trail"],
-    dependencies=[Depends(require_module_access("audit_events"))],
-)
+router = APIRouter(prefix="/api/v1/audit-events", tags=["Audit Trail"], dependencies=[Depends(require_module_access("audit_events"))])
 
 
 class AuditEvent(BaseModel):
@@ -26,16 +21,6 @@ class AuditEvent(BaseModel):
     actor: str
     changes: dict[str, Any]
     occurred_at: str
-
-
-class AuditIntegrityResponse(BaseModel):
-    status: str
-    total_events: int
-    verified_events: int
-    unsigned_events: int
-    invalid_events: int
-    unverifiable_events: int
-    checked_at: str
 
 
 @router.get("", response_model=list[AuditEvent])
@@ -51,23 +36,9 @@ def list_audit_events(
     events = [AuditEvent.model_validate(row.payload) for row in rows]
     if current_user.role != "admin":
         if module == "identity":
-            raise HTTPException(
-                status_code=403,
-                detail="Identity audit events are restricted to administrators.",
-            )
+            raise HTTPException(status_code=403, detail="Identity audit events are restricted to administrators.")
         events = [event for event in events if event.module != "identity"]
     if module:
         events = [event for event in events if event.module == module]
     events.sort(key=lambda event: event.occurred_at, reverse=True)
     return events[:limit]
-
-
-@router.get("/integrity", response_model=AuditIntegrityResponse)
-def get_audit_integrity(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> AuditIntegrityResponse:
-    """Verify signed events; integrity details are restricted to administrators."""
-    if (current_user.role or "").strip().lower() != "admin":
-        raise HTTPException(status_code=403, detail="Administrator role required.")
-    return AuditIntegrityResponse(**audit_integrity_report(db))
