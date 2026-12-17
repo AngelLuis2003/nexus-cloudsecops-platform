@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
 
 import jwt
 from fastapi import Depends, HTTPException, Request, status
@@ -76,21 +76,63 @@ def get_current_user(
     return user
 
 
-_ALLOWED_ROLES = {"admin", "analyst", "viewer"}
 _WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+# Least-privilege role matrix. Administrators retain full access; viewers are
+# read-only; analysts can change operational response records but cannot alter
+# governance/compliance assessments or identity/administrative configuration.
+_MODULE_PERMISSIONS: dict[str, dict[str, set[str]]] = {
+    "admin": {"*": {"read", "write"}},
+    "analyst": {
+        "assets": {"read"},
+        "audit_events": {"read"},
+        "compliance": {"read"},
+        "incidents": {"read", "write"},
+        "risk_cases": {"read", "write"},
+        "risk_correlation": {"read"},
+        "threats": {"read", "write"},
+        "vulnerabilities": {"read", "write"},
+    },
+    "viewer": {
+        "assets": {"read"},
+        "audit_events": {"read"},
+        "compliance": {"read"},
+        "incidents": {"read"},
+        "risk_cases": {"read"},
+        "risk_correlation": {"read"},
+        "threats": {"read"},
+        "vulnerabilities": {"read"},
+    },
+}
+
+
+def require_module_access(module: str) -> Callable:
+    """Build a dependency enforcing read/write access for one API module."""
+    def dependency(
+        request: Request,
+        current_user: User = Depends(get_current_user),
+    ) -> User:
+        role = (current_user.role or "").strip().lower()
+        action = "write" if request.method.upper() in _WRITE_METHODS else "read"
+        permissions = _MODULE_PERMISSIONS.get(role, {})
+        allowed = permissions.get("*", set()) | permissions.get(module, set())
+        if action not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Role '{role or 'unknown'}' does not have {action} access to module '{module}'.",
+            )
+        return current_user
+
+    return dependency
 
 
 def enforce_role_permissions(
     request: Request,
     current_user: User = Depends(get_current_user),
 ) -> User:
-    """Enforce the platform's baseline role policy for protected API routes.
-
-    Administrators and analysts may perform operational changes. Viewers are
-    read-only. Unknown or disabled role values fail closed.
-    """
+    """Backward-compatible baseline guard; new routers should use module policies."""
     role = (current_user.role or "").strip().lower()
-    if role not in _ALLOWED_ROLES:
+    if role not in _MODULE_PERMISSIONS:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account role is not authorized to access NEXUS operations.",
