@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import SessionLocal, StoredRecord, engine, initialize_database
-from app.security import get_current_user
+from app.security import require_module_access
 from app.routers.audit import router as audit_router
 from app.routers.auth import bootstrap_admin, router as auth_router
 from app.routers.assets import router as assets_router, seed_assets
@@ -134,7 +134,7 @@ def _compliance_score(controls: list[dict]) -> int:
 
 
 @app.get("/api/v1/overview", response_model=OverviewResponse, tags=["Overview"])
-def overview(current_user=Depends(get_current_user)) -> OverviewResponse:
+def overview(current_user=Depends(require_module_access("overview"))) -> OverviewResponse:
     """Build dashboard metrics from persisted NEXUS records, not hard-coded demo totals."""
     with SessionLocal() as db:
         assets = _records(db, "assets")
