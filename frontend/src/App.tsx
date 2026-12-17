@@ -906,7 +906,7 @@ function App() {
               <section className="inventory-summary">
                 <article className="metric-card"><div className="metric-top"><span>Recorded events</span><div className="metric-icon cyan"><Activity size={17}/></div></div><div className="metric-value">{auditEvents.length}</div><div className="metric-change"><span className="change-good">Persisted</span><span>audit records</span></div><div className="metric-accent cyan"/></article>
                 <article className="metric-card"><div className="metric-top"><span>Tracked modules</span><div className="metric-icon green"><Database size={17}/></div></div><div className="metric-value">{new Set(auditEvents.map(event => event.module)).size}</div><div className="metric-change"><span className="change-good">Core workflows</span><span>with audit events</span></div><div className="metric-accent green"/></article>
-                <article className="metric-card"><div className="metric-top"><span>Actor attribution</span><div className="metric-icon amber"><LockKeyhole size={17}/></div></div><div className="metric-value">Pending</div><div className="metric-change"><span className="change-alert">Unattributed</span><span>identity context</span></div><div className="metric-accent amber"/></article>
+                <article className="metric-card"><div className="metric-top"><span>Actor attribution</span><div className="metric-icon amber"><LockKeyhole size={17}/></div></div><div className="metric-value">Active</div><div className="metric-change"><span className="change-good">Authenticated</span><span>account identity</span></div><div className="metric-accent amber"/></article>
                 <article className="metric-card"><div className="metric-top"><span>Visible records</span><div className="metric-icon cyan"><Search size={17}/></div></div><div className="metric-value">{filteredAuditEvents.length}</div><div className="metric-change"><span className="change-good">Filtered view</span><span>of loaded events</span></div><div className="metric-accent cyan"/></article>
               </section>
               <section className="panel inventory-panel">
@@ -934,7 +934,7 @@ function App() {
                   </tbody></table></div>}
                 <div className="inventory-footnote"><span><i className="live-dot"/> API CONNECTED · POSTGRESQL AUDIT EVENTS</span><span>FREE-FORM EVIDENCE AND NOTES ARE NOT COPIED INTO EVENT PAYLOADS</span></div>
               </section>
-              <div className="inventory-state">Actor attribution is not yet connected to authenticated user identity. Events are explicitly marked Unattributed.</div>
+              <div className="inventory-state">Events are attributed to the authenticated account that performed each supported change.</div>
             </section>
           ) : (
           <>
