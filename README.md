@@ -181,7 +181,7 @@ The GitHub Actions workflow runs backend tests and the frontend production build
 - [ ] Remove runtime schema creation after migration rollout is verified
 - [x] Add baseline role-based authorization (admin, analyst, viewer) and read-only viewer enforcement
 - [x] Add administrator user management and baseline account lifecycle controls\n- [ ] Add finer per-module permissions
-- [ ] Add structured application logging and operational metrics
+- [x] Add structured application logging and operational metrics
 - [ ] Integrate AWS safely using least-privilege access
 - [ ] Add cloud-native asset discovery and verified telemetry sources
 - [ ] Expand compliance evidence and reporting workflows
@@ -201,3 +201,6 @@ The User management workspace is visible only to administrator accounts. Adminis
 The API emits structured JSON access logs for each HTTP request, including a generated request ID, method, matched route template, response status, and elapsed time. It deliberately excludes authorization headers, cookies, request bodies, and query-string values. The response includes the same `X-Request-ID` for correlation.
 
 Administrators can retrieve process-local operational metrics from `GET /api/v1/operations/metrics`: total requests, response status counts, a bounded recent latency sample, average latency, p95 latency, and process uptime. The endpoint is restricted to administrator accounts. Metrics are held in memory, reset when the process restarts, and are not aggregated across multiple API instances; they are operational diagnostics, not a durable monitoring or billing source.
+
+
+The administrator-only Operations metrics workspace presents the API metrics endpoint in the frontend, including request totals, recent latency sample size, average and p95 latency, HTTP response-code distribution, and process uptime. The values remain process-local diagnostics and are not durable or aggregated across instances.

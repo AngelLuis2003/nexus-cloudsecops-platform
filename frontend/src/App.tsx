@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import UserManagement from "./UserManagement";
+import OperationalMetrics from "./OperationalMetrics";
 import {
   Activity, AlertOctagon, ArrowUpRight, Bell, Boxes, CheckCircle2,
   ChevronDown, Cloud, Command, FileCheck2, Gauge, LayoutDashboard,
@@ -83,6 +84,7 @@ const nav = [
   { label: "Compliance center", icon: FileCheck2 },
   { label: "Executive risk dashboard", icon: Gauge },
   { label: "Audit trail", icon: History },
+  { label: "Operations metrics", icon: Activity },
   { label: "User management", icon: Users },
 ];
 
@@ -504,7 +506,7 @@ function App({ currentUserRole }: { currentUserRole: string }) {
       <aside className={`sidebar${mobileNavOpen ? " mobile-open" : ""}`}>
         <div className="brand"><div className="brand-mark"><Command size={21}/></div><div><strong>NEXUS</strong><span>CLOUDSECOPS</span></div></div>
         <div className="workspace-label">WORKSPACE <span>PRODUCTION</span></div>
-        <nav>{nav.filter(item => item.label !== "User management" || currentUserRole === "admin").map(({ label, icon: Icon }) => <button key={label} className={active === label ? "nav-item active" : "nav-item"} onClick={() => { setActive(label); setMobileNavOpen(false); }}><Icon size={17}/><span>{label}</span>{label === "Incident response" && <i className="nav-count">3</i>}</button>)}</nav>
+        <nav>{nav.filter(item => !["User management", "Operations metrics"].includes(item.label) || currentUserRole === "admin").map(({ label, icon: Icon }) => <button key={label} className={active === label ? "nav-item active" : "nav-item"} onClick={() => { setActive(label); setMobileNavOpen(false); }}><Icon size={17}/><span>{label}</span>{label === "Incident response" && <i className="nav-count">3</i>}</button>)}</nav>
         <div className="sidebar-bottom">
           <div className="security-status"><span className="pulse-dot"/><div><b>All systems operational</b><small>Last sync: just now</small></div></div>
           <div className="profile"><div className="avatar">SA</div><div><b>Security Analyst</b><small>Platform administrator</small></div><ChevronDown size={15}/></div>
@@ -520,7 +522,9 @@ function App({ currentUserRole }: { currentUserRole: string }) {
         </header>
 
         <div className="content">
-          {active === "User management" && currentUserRole === "admin" ? (
+          {active === "Operations metrics" && currentUserRole === "admin" ? (
+            <OperationalMetrics />
+          ) : active === "User management" && currentUserRole === "admin" ? (
             <UserManagement />
           ) : active === "Asset inventory" ? (
             <section className="inventory-view">

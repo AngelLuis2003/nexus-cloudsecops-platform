@@ -482,3 +482,16 @@ body{zoom:1.12}
 .user-management-view .incident-select{max-width:150px}
 @media(max-width:900px){.user-create-form{grid-template-columns:1fr 1fr}.user-create-form button{width:max-content}}
 @media(max-width:560px){.user-create-form{grid-template-columns:1fr}.user-create-form button{width:100%}}
+
+
+/* Administrator operational metrics workspace */
+.operations-metrics-view .operations-meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#8da8bc;font:10px 'DM Mono',monospace;letter-spacing:.06em}
+.operations-metrics-view .operations-meta span{display:inline-flex;align-items:center;gap:7px}
+.operations-metrics-view .operations-status-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.operations-metrics-view .status-bar{height:7px;overflow:hidden;border-radius:10px;background:#172b3c}
+.operations-metrics-view .status-bar span{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#168fb2,#39d4e8)}
+.operations-metrics-view .status-row{display:grid;grid-template-columns:70px 1fr 70px;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid rgba(95,143,171,.13);color:#b7c9d7;font-size:11px}
+.operations-metrics-view .status-row:last-child{border-bottom:0}
+.operations-metrics-view .status-code{font:11px 'DM Mono',monospace;color:#e1f5fb}
+.operations-metrics-view .operations-note{margin-top:16px;padding:13px 15px;border:1px solid rgba(48,172,205,.2);border-radius:6px;background:rgba(14,48,67,.28);color:#91adbf;font-size:11px;line-height:1.6}
+@media(max-width:800px){.operations-metrics-view .operations-status-grid{grid-template-columns:1fr}}
