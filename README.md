@@ -194,3 +194,10 @@ NEXUS is an evolving engineering project. Capabilities, integrations, and operat
 ## Administrator user management
 
 The User management workspace is visible only to administrator accounts. Administrators can create accounts with a minimum 12-character password, assign the `admin`, `analyst`, or `viewer` role, and enable or disable accounts. Account creation and access changes are recorded in the persisted audit trail under the `identity` module. API authorization is enforced server-side; hiding the navigation item is only a usability measure. The API prevents administrators from disabling or demoting their own account and protects the last active administrator from being demoted or disabled. User deletion and password-reset workflows are intentionally not included in this baseline.
+
+
+## Audit event integrity verification
+
+New audit events are signed with HMAC-SHA256 using a key derived from the configured `JWT_SECRET_KEY` with a dedicated NEXUS audit-signing context. The administrator-only `GET /api/v1/audit-events/integrity` endpoint verifies signed event content and reports verified, unsigned legacy, and invalid records. Historical events created before signing are intentionally reported as unsigned rather than treated as verified.
+
+This control detects modification of signed event contents. It does not independently detect deletion, reordering, database rollback, or compromise of the application signing secret; it is not a substitute for immutable off-site log storage.
