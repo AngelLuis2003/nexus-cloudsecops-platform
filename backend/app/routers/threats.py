@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.audit import append_audit_event
 from app.database import StoredRecord, User, get_db
-from app.security import get_current_user
+from app.security import enforce_role_permissions, get_current_user
 from app.routers.risk_case_activity import append_risk_case_activity
 
-router = APIRouter(prefix="/api/v1/threats", tags=["Threat Detection"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/v1/threats", tags=["Threat Detection"], dependencies=[Depends(enforce_role_permissions)])
 
 
 class ThreatDetection(BaseModel):
