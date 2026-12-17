@@ -6,14 +6,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import StoredRecord, User, get_db
-from app.security import enforce_role_permissions, get_current_user
+from app.security import require_module_access, get_current_user
 from app.audit import append_audit_event
 from app.routers.risk_case_activity import append_risk_case_activity
 
 router = APIRouter(
     prefix="/api/v1/vulnerabilities",
     tags=["Vulnerability Management"],
-    dependencies=[Depends(enforce_role_permissions)],
+    dependencies=[Depends(require_module_access("vulnerabilities"))],
 )
 
 
