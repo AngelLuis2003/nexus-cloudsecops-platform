@@ -15,7 +15,7 @@ def test_protected_api_requires_valid_jwt_and_audit_uses_authenticated_actor(
     isolated_db_session.add(
         User(
             id="auth-test-user",
-            email="analyst@nexus.local",
+            email="analyst@example.com",
             password_hash=hash_password("Strong-Test-Password-123!"),
             role="analyst",
             is_active=True,
@@ -41,7 +41,7 @@ def test_protected_api_requires_valid_jwt_and_audit_uses_authenticated_actor(
             login = client.post(
                 "/api/v1/auth/login",
                 json={
-                    "email": "analyst@nexus.local",
+                    "email": "analyst@example.com",
                     "password": "Strong-Test-Password-123!",
                 },
             )
@@ -69,6 +69,6 @@ def test_protected_api_requires_valid_jwt_and_audit_uses_authenticated_actor(
                 event for event in events.json()
                 if event["entity_id"] == created.json()["id"]
             )
-            assert created_event["actor"] == "analyst@nexus.local"
+            assert created_event["actor"] == "analyst@example.com"
     finally:
         app.dependency_overrides.pop(get_db, None)
