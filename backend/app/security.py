@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
@@ -74,3 +74,30 @@ def get_current_user(
     if user is None or not user.is_active:
         raise unauthorized
     return user
+
+
+_ALLOWED_ROLES = {"admin", "analyst", "viewer"}
+_WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def enforce_role_permissions(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Enforce the platform's baseline role policy for protected API routes.
+
+    Administrators and analysts may perform operational changes. Viewers are
+    read-only. Unknown or disabled role values fail closed.
+    """
+    role = (current_user.role or "").strip().lower()
+    if role not in _ALLOWED_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account role is not authorized to access NEXUS operations.",
+        )
+    if request.method.upper() in _WRITE_METHODS and role == "viewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Viewer accounts have read-only access.",
+        )
+    return current_user
