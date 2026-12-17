@@ -3,14 +3,16 @@ from datetime import datetime, timezone
 from typing import Any
 import json
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.database import SessionLocal, StoredRecord
+from app.security import get_current_user
 
 
 router = APIRouter(
     prefix="/api/v1",
     tags=["Risk Correlation"],
+    dependencies=[Depends(get_current_user)],
 )
 
 
