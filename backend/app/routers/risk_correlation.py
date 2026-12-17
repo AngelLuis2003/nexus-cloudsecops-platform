@@ -6,13 +6,13 @@ import json
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.database import SessionLocal, StoredRecord
-from app.security import enforce_role_permissions, get_current_user
+from app.security import require_module_access, get_current_user
 
 
 router = APIRouter(
     prefix="/api/v1",
     tags=["Risk Correlation"],
-    dependencies=[Depends(enforce_role_permissions)],
+    dependencies=[Depends(require_module_access("risk_correlation"))],
 )
 
 

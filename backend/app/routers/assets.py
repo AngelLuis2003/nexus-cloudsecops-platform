@@ -4,9 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import StoredRecord, get_db
-from app.security import enforce_role_permissions
+from app.security import require_module_access
 
-router = APIRouter(prefix="/api/v1/assets", tags=["Cloud Asset Inventory"], dependencies=[Depends(enforce_role_permissions)])
+router = APIRouter(prefix="/api/v1/assets", tags=["Cloud Asset Inventory"], dependencies=[Depends(require_module_access("assets"))])
 
 
 class CloudAsset(BaseModel):

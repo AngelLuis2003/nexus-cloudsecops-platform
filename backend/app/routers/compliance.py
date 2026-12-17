@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.audit import append_audit_event
 from app.database import StoredRecord, User, get_db
-from app.security import enforce_role_permissions, get_current_user
+from app.security import require_module_access, get_current_user
 
-router = APIRouter(prefix="/api/v1/compliance", tags=["Compliance Center"], dependencies=[Depends(enforce_role_permissions)])
+router = APIRouter(prefix="/api/v1/compliance", tags=["Compliance Center"], dependencies=[Depends(require_module_access("compliance"))])
 
 ControlStatus = Literal["Implemented", "Partially implemented", "Gap", "Not assessed"]
 
