@@ -48,7 +48,7 @@ async def observe_request(request: Request, call_next):
         route = request.scope.get("route")
         route_template = getattr(route, "path", "unmatched")
         _record_request(status_code, elapsed_ms)
-        logger.exception(
+        logger.error(
             json.dumps({
                 "event": "http_request",
                 "request_id": request_id,
