@@ -1,7 +1,9 @@
 from fastapi.testclient import TestClient
+from types import SimpleNamespace
 
 from app.database import StoredRecord, get_db
 from app.main import app
+from app.security import get_current_user
 
 
 def test_audit_events_are_listed_newest_first_and_filtered(isolated_db_session):
@@ -206,3 +208,95 @@ def test_core_module_mutations_append_audit_events_without_copying_sensitive_tex
         assert "Private analyst note" not in str(risk_event["changes"])
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def _seed_identity_audit_event(db):
+    db.add(
+        StoredRecord(
+            module="audit_events",
+            record_id="NX-AUDIT-IDENTITY-TEST",
+            payload={
+                "id": "NX-AUDIT-IDENTITY-TEST",
+                "module": "identity",
+                "entity_type": "user",
+                "entity_id": "user-123",
+                "action": "created",
+                "summary": "Created viewer account private@example.com.",
+                "actor": "admin@example.com",
+                "changes": {"role": "viewer", "is_active": True},
+                "occurred_at": "2026-12-17T10:00:00+00:00",
+            },
+        )
+    )
+    db.add(
+        StoredRecord(
+            module="audit_events",
+            record_id="NX-AUDIT-INCIDENT-TEST",
+            payload={
+                "id": "NX-AUDIT-INCIDENT-TEST",
+                "module": "incidents",
+                "entity_type": "incident",
+                "entity_id": "NX-INC-TEST",
+                "action": "incident.created",
+                "summary": "Created test incident.",
+                "actor": "analyst@example.com",
+                "changes": {},
+                "occurred_at": "2026-12-17T09:00:00+00:00",
+            },
+        )
+    )
+    db.commit()
+
+
+def test_non_admin_roles_cannot_read_identity_audit_events(isolated_db_session):
+    _seed_identity_audit_event(isolated_db_session)
+
+    def override_get_db():
+        yield isolated_db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        for role in ("analyst", "viewer"):
+            app.dependency_overrides[get_current_user] = lambda role=role: SimpleNamespace(
+                id=f"{role}-user",
+                email=f"{role}@example.com",
+                role=role,
+                is_active=True,
+            )
+            with TestClient(app) as client:
+                all_events = client.get("/api/v1/audit-events")
+                identity_events = client.get("/api/v1/audit-events?module=identity")
+
+            assert all_events.status_code == 200
+            assert all(event["module"] != "identity" for event in all_events.json())
+            assert any(event["module"] == "incidents" for event in all_events.json())
+            assert identity_events.status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_administrators_can_read_identity_audit_events(isolated_db_session):
+    _seed_identity_audit_event(isolated_db_session)
+
+    def override_get_db():
+        yield isolated_db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="admin-user",
+        email="admin@example.com",
+        role="admin",
+        is_active=True,
+    )
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/audit-events?module=identity")
+
+        assert response.status_code == 200
+        assert len(response.json()) == 1
+        assert response.json()[0]["module"] == "identity"
+        assert response.json()[0]["entity_id"] == "user-123"
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
