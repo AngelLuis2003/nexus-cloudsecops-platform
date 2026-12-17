@@ -1,0 +1,159 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from app.audit import append_audit_event, audit_integrity_report
+from app.database import StoredRecord, get_db
+from app.main import app
+from app.security import get_current_user
+
+
+def _append_sample(db):
+    append_audit_event(
+        db,
+        module="incidents",
+        entity_type="incident",
+        entity_id="NX-INC-TEST",
+        action="updated",
+        summary="Incident status changed.",
+        actor="admin@example.com",
+        changes={"status": "Contained"},
+    )
+    db.commit()
+
+
+def test_signed_audit_event_verifies_and_tampering_is_detected(
+    isolated_db_session, monkeypatch
+):
+    monkeypatch.setenv(
+        "AUDIT_SIGNING_KEY",
+        "dedicated-audit-signing-key-for-tests-at-least-32-bytes",
+    )
+    _append_sample(isolated_db_session)
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["status"] == "verified"
+    assert report["verified_events"] == 1
+    assert report["invalid_events"] == 0
+    assert report["unverifiable_events"] == 0
+
+    event = isolated_db_session.query(StoredRecord).filter(
+        StoredRecord.module == "audit_events"
+    ).one()
+    changed_payload = dict(event.payload)
+    changed_payload["summary"] = "Altered audit content."
+    event.payload = changed_payload
+    isolated_db_session.commit()
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["status"] == "compromised"
+    assert report["invalid_events"] == 1
+    assert report["verified_events"] == 0
+
+
+def test_missing_signing_key_does_not_break_audit_writes(
+    isolated_db_session, monkeypatch
+):
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+    _append_sample(isolated_db_session)
+
+    event = isolated_db_session.query(StoredRecord).filter(
+        StoredRecord.module == "audit_events"
+    ).one()
+    assert "signature" not in event.payload
+    report = audit_integrity_report(isolated_db_session)
+    assert report["status"] == "partial"
+    assert report["unsigned_events"] == 1
+
+
+def test_signed_events_are_unverifiable_not_compromised_without_key(
+    isolated_db_session, monkeypatch
+):
+    monkeypatch.setenv(
+        "AUDIT_SIGNING_KEY",
+        "dedicated-audit-signing-key-for-tests-at-least-32-bytes",
+    )
+    _append_sample(isolated_db_session)
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["status"] == "unavailable"
+    assert report["unverifiable_events"] == 1
+    assert report["invalid_events"] == 0
+
+
+def test_unsigned_legacy_events_are_reported_as_partial(
+    isolated_db_session, monkeypatch
+):
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+    isolated_db_session.add(
+        StoredRecord(
+            module="audit_events",
+            record_id="NX-AUDIT-LEGACY",
+            payload={
+                "id": "NX-AUDIT-LEGACY",
+                "module": "incidents",
+                "entity_type": "incident",
+                "entity_id": "NX-INC-LEGACY",
+                "action": "created",
+                "summary": "Legacy event without a signature.",
+                "actor": "admin@example.com",
+                "changes": {},
+                "occurred_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+    )
+    isolated_db_session.commit()
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["status"] == "partial"
+    assert report["unsigned_events"] == 1
+    assert report["invalid_events"] == 0
+
+
+def test_integrity_endpoint_is_admin_only(isolated_db_session, monkeypatch):
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+
+    def override_get_db():
+        yield isolated_db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="analyst-1",
+        email="analyst@example.com",
+        role="analyst",
+        is_active=True,
+    )
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/audit-events/integrity")
+        assert response.status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_admin_can_read_integrity_report(isolated_db_session, monkeypatch):
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+    _append_sample(isolated_db_session)
+
+    def override_get_db():
+        yield isolated_db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="admin-1",
+        email="admin@example.com",
+        role="admin",
+        is_active=True,
+    )
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/audit-events/integrity")
+        assert response.status_code == 200
+        assert response.json()["status"] == "partial"
+        assert response.json()["unsigned_events"] == 1
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
