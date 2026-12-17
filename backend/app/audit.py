@@ -14,6 +14,7 @@ def append_audit_event(
     entity_id: str,
     action: str,
     summary: str,
+    actor: str,
     changes: dict | None = None,
 ) -> None:
     """Append a structured, append-only audit event in the caller's transaction.
@@ -31,7 +32,7 @@ def append_audit_event(
         "entity_id": entity_id,
         "action": action,
         "summary": summary,
-        "actor": "Unattributed",
+        "actor": actor,
         "changes": changes or {},
         "occurred_at": occurred_at.isoformat(),
     }
