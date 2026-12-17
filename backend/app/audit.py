@@ -76,12 +76,12 @@ def audit_integrity_report(db: Session) -> dict:
             unverifiable += 1
 
     total = len(rows)
-    if unverifiable:
+    if invalid:
+        status = "compromised"
+    elif unverifiable:
         # Never label records compromised merely because the verification key
         # is temporarily unavailable.
         status = "unavailable"
-    elif invalid:
-        status = "compromised"
     elif unsigned:
         status = "partial"
     elif total:

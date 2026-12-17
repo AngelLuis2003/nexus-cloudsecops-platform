@@ -157,3 +157,33 @@ def test_admin_can_read_integrity_report(isolated_db_session, monkeypatch):
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_current_user, None)
+
+
+
+def test_malformed_signature_is_not_hidden_by_missing_key(
+    isolated_db_session, monkeypatch
+):
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+    isolated_db_session.add(
+        StoredRecord(
+            module="audit_events",
+            record_id="NX-AUDIT-MALFORMED",
+            payload={
+                "id": "NX-AUDIT-MALFORMED",
+                "module": "incidents",
+                "entity_type": "incident",
+                "entity_id": "NX-INC-MALFORMED",
+                "action": "created",
+                "summary": "Malformed signature test.",
+                "actor": "admin@example.com",
+                "changes": {},
+                "occurred_at": datetime.now(timezone.utc).isoformat(),
+                "signature": "invalid",
+            },
+        )
+    )
+    isolated_db_session.commit()
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["status"] == "compromised"
+    assert report["invalid_events"] == 1

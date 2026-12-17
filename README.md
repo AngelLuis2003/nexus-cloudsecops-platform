@@ -208,7 +208,7 @@ The administrator-only Operations metrics workspace presents the API metrics end
 
 ## Audit event integrity verification
 
-NEXUS can optionally sign newly appended audit events with HMAC-SHA256. Configure a dedicated `AUDIT_SIGNING_KEY` in the backend hosting environment (Render), using at least 32 bytes of high-entropy random data. Keep this key separate from `JWT_SECRET_KEY`; never commit it to Git or expose it to the frontend. Keep the same key across deploys and backups. Replacing or losing the key makes previously signed events unverifiable; plan any key rotation as an explicit operational migration.
+NEXUS can optionally sign newly appended audit events with HMAC-SHA256. Configure a dedicated `AUDIT_SIGNING_KEY` in the backend hosting environment (Render), using at least 32 bytes of high-entropy random data. Keep this key separate from `JWT_SECRET_KEY`; never commit it to Git or expose it to the frontend. Keep the same key across deploys and backups. If the key is absent, previously signed events are reported as unverifiable. Replacing it with a different non-empty key makes prior signatures fail verification; do not rotate it without a migration design that retains the old key for verification.
 
 If `AUDIT_SIGNING_KEY` is absent or shorter than 32 bytes, normal application writes continue and new audit events are stored unsigned. The administrator integrity report marks these as unsigned/partial. If signed events exist but the key is unavailable, the report says verification is unavailable rather than falsely declaring tampering. Existing historical unsigned events remain readable and are never represented as verified.
 
