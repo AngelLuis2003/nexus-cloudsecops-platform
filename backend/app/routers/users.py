@@ -103,6 +103,8 @@ def update_user(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="Provide a role or account status to update.")
+    if any(value is None for value in changes.values()):
+        raise HTTPException(status_code=422, detail="Role and account status cannot be null.")
 
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
