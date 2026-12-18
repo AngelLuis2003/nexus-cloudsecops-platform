@@ -79,7 +79,7 @@ app.add_middleware(
     ],
     # Permit only this Vercel project's preview hosts. Preview deployments use
     # unique generated hostnames, so a fixed FRONTEND_URL alone cannot cover them.
-    allow_origin_regex=r"^https://nexus-cloudsecops-platform(?:-[a-z0-9-]+)?-angelluis2003\\.vercel\\.app$",
+    allow_origin_regex=r"^https://nexus-cloudsecops-platform(?:-[a-z0-9-]+)?-angelluis2003\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["*"],
