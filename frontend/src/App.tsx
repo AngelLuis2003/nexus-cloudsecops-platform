@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import UserManagement from "./UserManagement";
 import OperationalMetrics from "./OperationalMetrics";
+import SecurityPostureOverview from "./SecurityPostureOverview";
 import {
   Activity, AlertOctagon, ArrowUpRight, Bell, Boxes, CheckCircle2,
   ChevronDown, Cloud, Command, FileCheck2, Gauge, LayoutDashboard,
@@ -23,7 +24,7 @@ type Incident = { id: string; title: string; description: string; severity: stri
 type ComplianceControl = { control_id: string; function: string; category: string; title: string; description: string; status: string; owner: string; evidence: string; last_assessed: string; };
 type ComplianceOverview = { framework: string; score: number; total_controls: number; implemented: number; partial: number; gaps: number; not_assessed: number; controls: ComplianceControl[]; };
 type AuditEvent = { id: string; module: string; entity_type: string; entity_id: string; action: string; summary: string; actor: string; changes: Record<string, unknown>; occurred_at: string; };
-type AuditIntegrity = { status: "verified" | "partial" | "compromised" | "empty" | "unavailable"; total_events: number; verified_events: number; unsigned_events: number; invalid_events: number; unverifiable_events: number; checked_at: string; };
+type AuditIntegrity = { status: "verified" | "partial" | "compromised" | "empty" | "unavailable"; total_events: number; verified_events: number; unsigned_events: number; invalid_events: number; unverifiable_events: number; chain_status: "verified" | "compromised" | "not_started"; chain_checked_events: number; chain_invalid_events: number; chain_head_hash: string | null; checked_at: string; };
 
 type Overview = {
   assets_monitored: number;
@@ -548,6 +549,8 @@ function App({ currentUserRole }: { currentUserRole: string }) {
             <OperationalMetrics />
           ) : active === "User management" && currentUserRole === "admin" ? (
             <UserManagement />
+          ) : active === "Overview" ? (
+            <SecurityPostureOverview />
           ) : active === "Asset inventory" ? (
             <section className="inventory-view">
               <section className="welcome-row">
@@ -949,14 +952,17 @@ function App({ currentUserRole }: { currentUserRole: string }) {
                     auditIntegrityError ? <div className="inventory-state error-state"><AlertTriangle size={17}/>{auditIntegrityError}</div> :
                     auditIntegrity && <div className="audit-integrity-content">
                       <div className={`audit-integrity-status ${auditIntegrity.status}`}><span className="audit-integrity-indicator"/><strong>{auditIntegrity.status === "verified" ? "SIGNATURES VERIFIED" : auditIntegrity.status === "partial" ? "PARTIAL VERIFICATION" : auditIntegrity.status === "compromised" ? "INTEGRITY FAILURE DETECTED" : auditIntegrity.status === "unavailable" ? "VERIFICATION KEY UNAVAILABLE" : "NO AUDIT EVENTS"}</strong></div>
+                      <div className={`audit-integrity-status ${auditIntegrity.chain_status === "compromised" ? "compromised" : auditIntegrity.chain_status === "verified" ? "verified" : "partial"}`}><span className="audit-integrity-indicator"/><strong>EVENT CHAIN: {auditIntegrity.chain_status === "verified" ? "LINKS VERIFIED" : auditIntegrity.chain_status === "compromised" ? "CHAIN ANOMALY DETECTED" : "NOT STARTED"}</strong></div>
                       <div className="audit-integrity-counts">
-                        <span><b>{auditIntegrity.verified_events}</b> Verified</span>
+                        <span><b>{auditIntegrity.verified_events}</b> Verified signatures</span>
                         <span><b>{auditIntegrity.unsigned_events}</b> Legacy / unsigned</span>
                         <span><b>{auditIntegrity.invalid_events}</b> Invalid signatures</span>
                         <span><b>{auditIntegrity.unverifiable_events}</b> Unverifiable</span>
                         <span><b>{auditIntegrity.total_events}</b> Total checked</span>
+                        <span><b>{auditIntegrity.chain_checked_events}</b> Chain-linked</span>
+                        <span><b>{auditIntegrity.chain_invalid_events}</b> Chain anomalies</span>
                       </div>
-                      <p>Last checked {new Date(auditIntegrity.checked_at).toLocaleString()}. HMAC-SHA256 detects changes to signed event content; it does not independently detect deleted or reordered records. A missing signing key is reported as unavailable, not as tampering.</p>
+                      <p>Last checked {new Date(auditIntegrity.checked_at).toLocaleString()}. HMAC-SHA256 verifies signed event content; the hash chain links newly signed events and can detect internal sequence gaps or reordering. A database-only chain cannot prove deletion of its newest tail without an independently stored checkpoint. Legacy events remain unchanged. A missing signing key is reported as unavailable, not as tampering.</p>
                     </div>}
                 </section>
               )}
