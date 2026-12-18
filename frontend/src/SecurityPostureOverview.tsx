@@ -84,9 +84,9 @@ export default function SecurityPostureOverview() {
 
   const metrics = [
     { label: "Cloud assets", value: assets.data?.length, note: assets.data ? assets.data.filter(item => item.status.toLowerCase() === "active").length + " active resources" : assets.error || "Loading source", icon: Cloud, tone: "cyan" },
-    { label: "Critical / high findings", value: activeVulnerabilities.filter(item => ["critical", "high"].includes(item.severity.toLowerCase())).length, note: "Unremediated vulnerabilities", icon: ShieldAlert, tone: "red" },
-    { label: "Active threat detections", value: activeThreats.length, note: "Open rule-engine detections", icon: Activity, tone: "amber" },
-    { label: "Open incidents", value: openIncidents.length, note: "Unresolved response cases", icon: Siren, tone: "violet" },
+    { label: "Critical / high findings", value: vulnerabilities.data ? activeVulnerabilities.filter(item => ["critical", "high"].includes(item.severity.toLowerCase())).length : undefined, note: vulnerabilities.data ? "Unremediated vulnerabilities" : vulnerabilities.error || "Loading source", icon: ShieldAlert, tone: "red" },
+    { label: "Active threat detections", value: threats.data ? activeThreats.length : undefined, note: threats.data ? "Open rule-engine detections" : threats.error || "Loading source", icon: Activity, tone: "amber" },
+    { label: "Open incidents", value: incidents.data ? openIncidents.length : undefined, note: incidents.data ? "Unresolved response cases" : incidents.error || "Loading source", icon: Siren, tone: "violet" },
     { label: "NIST CSF 2.0", value: compliance.data ? compliance.data.score + "%" : undefined, note: compliance.data ? compliance.data.implemented + " implemented · " + compliance.data.total_controls + " controls" : compliance.error || "Loading source", icon: FileCheck2, tone: "green" },
   ];
 
