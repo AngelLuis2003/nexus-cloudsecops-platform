@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import UserManagement from "./UserManagement";
 import OperationalMetrics from "./OperationalMetrics";
+import SecurityPostureOverview from "./SecurityPostureOverview";
 import {
   Activity, AlertOctagon, ArrowUpRight, Bell, Boxes, CheckCircle2,
   ChevronDown, Cloud, Command, FileCheck2, Gauge, LayoutDashboard,
@@ -548,6 +549,8 @@ function App({ currentUserRole }: { currentUserRole: string }) {
             <OperationalMetrics />
           ) : active === "User management" && currentUserRole === "admin" ? (
             <UserManagement />
+          ) : active === "Overview" ? (
+            <SecurityPostureOverview />
           ) : active === "Asset inventory" ? (
             <section className="inventory-view">
               <section className="welcome-row">
