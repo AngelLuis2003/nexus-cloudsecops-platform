@@ -187,3 +187,44 @@ def test_malformed_signature_is_not_hidden_by_missing_key(
     report = audit_integrity_report(isolated_db_session)
     assert report["status"] == "compromised"
     assert report["invalid_events"] == 1
+
+
+def test_new_signed_events_form_a_valid_hash_chain(isolated_db_session, monkeypatch):
+    monkeypatch.setenv("AUDIT_SIGNING_KEY", "dedicated-audit-signing-key-for-tests-at-least-32-bytes")
+    _append_sample(isolated_db_session)
+    _append_sample(isolated_db_session)
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["chain_status"] == "verified"
+    assert report["chain_checked_events"] == 2
+    assert report["chain_invalid_events"] == 0
+    assert report["verified_events"] == 2
+
+
+def test_hash_chain_detects_removed_middle_or_first_event(isolated_db_session, monkeypatch):
+    monkeypatch.setenv("AUDIT_SIGNING_KEY", "dedicated-audit-signing-key-for-tests-at-least-32-bytes")
+    _append_sample(isolated_db_session)
+    _append_sample(isolated_db_session)
+
+    first = isolated_db_session.query(StoredRecord).filter(
+        StoredRecord.module == "audit_events"
+    ).all()[0]
+    isolated_db_session.delete(first)
+    isolated_db_session.commit()
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["chain_status"] == "compromised"
+    assert report["chain_invalid_events"] > 0
+
+
+def test_unsigned_legacy_records_do_not_break_new_chain(isolated_db_session, monkeypatch):
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+    _append_sample(isolated_db_session)
+    monkeypatch.setenv("AUDIT_SIGNING_KEY", "dedicated-audit-signing-key-for-tests-at-least-32-bytes")
+    _append_sample(isolated_db_session)
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["unsigned_events"] == 1
+    assert report["chain_status"] == "verified"
+    assert report["chain_checked_events"] == 1
+    assert report["chain_invalid_events"] == 0
