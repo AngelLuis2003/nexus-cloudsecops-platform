@@ -198,3 +198,108 @@ def initialize_audit_chain(db: Session) -> bool:
     )
     db.commit()
     return True
+
+
+
+def create_audit_checkpoint(db: Session) -> dict | None:
+    """Build a portable, signed checkpoint for independent retention."""
+    key = _signing_key()
+    if key is None:
+        return None
+
+    report = audit_integrity_report(db)
+    if (
+        report["chain_status"] != "verified"
+        or report["chain_invalid_events"]
+        or report["invalid_events"]
+        or report["unverifiable_events"]
+    ):
+        return None
+
+    rows = db.scalars(select(StoredRecord).where(StoredRecord.module == "audit_events")).all()
+    chain_events = [
+        row.payload for row in rows
+        if isinstance(row.payload.get("chain_sequence"), int)
+        and isinstance(row.payload.get("chain_hash"), str)
+    ]
+    if not chain_events:
+        return None
+
+    latest = max(chain_events, key=lambda event: event["chain_sequence"])
+    checkpoint = {
+        "format": "nexus-audit-checkpoint-v1",
+        "chain_sequence": latest["chain_sequence"],
+        "chain_head_hash": latest["chain_hash"],
+        "chain_event_count": report["chain_checked_events"],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    canonical = json.dumps(checkpoint, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    checkpoint["checkpoint_signature"] = hmac.new(key, canonical, hashlib.sha256).hexdigest()
+    return checkpoint
+
+
+def verify_audit_checkpoint(db: Session, checkpoint: dict) -> dict:
+    """Compare an independently retained checkpoint with the current chain."""
+    key = _signing_key()
+    if key is None:
+        return {"status": "unavailable", "reason": "Audit signing key is unavailable."}
+
+    signature = checkpoint.get("checkpoint_signature")
+    sequence = checkpoint.get("chain_sequence")
+    head_hash = checkpoint.get("chain_head_hash")
+    event_count = checkpoint.get("chain_event_count")
+    created_at = checkpoint.get("created_at")
+    if (
+        checkpoint.get("format") != "nexus-audit-checkpoint-v1"
+        or type(sequence) is not int
+        or sequence < 1
+        or event_count != sequence
+        or not isinstance(head_hash, str)
+        or len(head_hash) != 64
+        or not isinstance(created_at, str)
+        or not isinstance(signature, str)
+        or len(signature) != 64
+    ):
+        return {"status": "invalid_checkpoint", "reason": "Checkpoint format or fields are invalid."}
+
+    unsigned = {name: value for name, value in checkpoint.items() if name != "checkpoint_signature"}
+    canonical = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    expected = hmac.new(key, canonical, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        return {"status": "invalid_checkpoint", "reason": "Checkpoint signature does not match."}
+
+    report = audit_integrity_report(db)
+    if report["chain_status"] != "verified" or report["chain_invalid_events"] or report["invalid_events"] or report["unverifiable_events"]:
+        return {"status": "current_chain_unverified", "reason": "The current audit chain must verify before checkpoint comparison."}
+
+    rows = db.scalars(select(StoredRecord).where(StoredRecord.module == "audit_events")).all()
+    chain_events = [
+        row.payload for row in rows
+        if isinstance(row.payload.get("chain_sequence"), int)
+        and isinstance(row.payload.get("chain_hash"), str)
+    ]
+    current_sequence = max((event["chain_sequence"] for event in chain_events), default=0)
+    matching_event = next((event for event in chain_events if event["chain_sequence"] == sequence), None)
+    if matching_event is None:
+        status = "rollback_detected" if current_sequence < sequence else "checkpoint_not_found"
+        return {
+            "status": status,
+            "checkpoint_chain_sequence": sequence,
+            "current_chain_sequence": current_sequence,
+            "reason": "The checkpointed chain position is not present in the current database.",
+        }
+    if not hmac.compare_digest(matching_event["chain_hash"], head_hash):
+        return {
+            "status": "checkpoint_mismatch",
+            "checkpoint_chain_sequence": sequence,
+            "current_chain_sequence": current_sequence,
+            "reason": "The stored chain hash differs from the independently retained checkpoint.",
+        }
+
+    return {
+        "status": "verified",
+        "checkpoint_chain_sequence": sequence,
+        "current_chain_sequence": current_sequence,
+        "new_events_since_checkpoint": current_sequence - sequence,
+        "reason": "The current chain contains the independently checkpointed position.",
+    }
