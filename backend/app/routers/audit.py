@@ -35,6 +35,10 @@ class AuditIntegrityResponse(BaseModel):
     unsigned_events: int
     invalid_events: int
     unverifiable_events: int
+    chain_status: str
+    chain_checked_events: int
+    chain_invalid_events: int
+    chain_head_hash: str | None
     checked_at: str
 
 
