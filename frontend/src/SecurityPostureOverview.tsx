@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Activity, AlertTriangle, ArrowUpRight, CheckCircle2, Cloud, Database, FileCheck2, RefreshCw, ShieldAlert, Siren, WifiOff } from "lucide-react";
 import { apiFetch } from "./api";
+import "./SecurityPostureOverview.css";
 
 type Asset = { id: string; name: string; status: string; criticality: string; public_exposure: boolean };
 type Vulnerability = { id: string; title: string; severity: string; status: string; asset_name: string; cve: string };
