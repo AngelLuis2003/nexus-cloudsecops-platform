@@ -335,7 +335,7 @@ function App({ currentUserRole }: { currentUserRole: string }) {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || `Checkpoint verification failed (${response.status})`);
-      const status = String(payload.status || "unknown").replaceAll("_", " ");
+      const status = String(payload.status || "unknown").replace(/_/g, " ");
       setAuditCheckpointMessage(`Checkpoint verification: ${status}. ${payload.reason || ""}`.trim());
     } catch (error) {
       setAuditCheckpointError(error instanceof Error ? error.message : "Unable to verify audit checkpoint file");
