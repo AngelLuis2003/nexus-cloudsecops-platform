@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.audit import audit_integrity_report
+from app.audit import audit_integrity_report, create_audit_checkpoint, verify_audit_checkpoint
 from app.database import StoredRecord, User, get_db
 from app.security import get_current_user, require_module_access
 
@@ -26,6 +26,10 @@ class AuditEvent(BaseModel):
     actor: str
     changes: dict[str, Any]
     occurred_at: str
+
+
+class AuditCheckpointRequest(BaseModel):
+    checkpoint: dict[str, Any]
 
 
 class AuditIntegrityResponse(BaseModel):
@@ -75,3 +79,36 @@ def get_audit_integrity(
     if (current_user.role or "").strip().lower() != "admin":
         raise HTTPException(status_code=403, detail="Administrator role required.")
     return AuditIntegrityResponse(**audit_integrity_report(db))
+
+
+
+@router.get("/integrity/checkpoint")
+def export_audit_checkpoint(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Export a signed checkpoint for storage outside the NEXUS database."""
+    if (current_user.role or "").strip().lower() != "admin":
+        raise HTTPException(status_code=403, detail="Administrator role required.")
+    checkpoint = create_audit_checkpoint(db)
+    if checkpoint is None:
+        raise HTTPException(
+            status_code=409,
+            detail="A checkpoint cannot be exported until the audit signing key and a valid chain are available.",
+        )
+    return checkpoint
+
+
+@router.post("/integrity/checkpoint/verify")
+def verify_external_audit_checkpoint(
+    request: AuditCheckpointRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Verify a previously exported checkpoint against the current audit chain."""
+    if (current_user.role or "").strip().lower() != "admin":
+        raise HTTPException(status_code=403, detail="Administrator role required.")
+    result = verify_audit_checkpoint(db, request.checkpoint)
+    if result["status"] == "unavailable":
+        raise HTTPException(status_code=503, detail=result["reason"])
+    return result
