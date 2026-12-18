@@ -233,8 +233,8 @@ def test_unsigned_legacy_records_do_not_break_new_chain(isolated_db_session, mon
     rows = isolated_db_session.query(StoredRecord).filter(
         StoredRecord.module == "audit_events"
     ).all()
-    legacy = next(row for row in rows if row.record_id == "NX-AUDIT-LEGACY")
-    signed = next(row for row in rows if row.record_id != "NX-AUDIT-LEGACY")
+    legacy = next(row for row in rows if "signature" not in row.payload)
+    signed = next(row for row in rows if "signature" in row.payload)
     assert "chain_sequence" not in legacy.payload
     assert "chain_hash" not in legacy.payload
     assert signed.payload["chain_sequence"] == 1
