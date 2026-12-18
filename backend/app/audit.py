@@ -168,3 +168,33 @@ def append_audit_event(db: Session, *, module: str, entity_type: str, entity_id:
             payload["chain_hash"] = _event_chain_hash(payload)
 
     db.add(StoredRecord(module="audit_events", record_id=event_id, payload=payload))
+
+
+def initialize_audit_chain(db: Session) -> bool:
+    """Create the first signed chain event once, preserving legacy records."""
+    if _signing_key() is None:
+        return False
+
+    _lock_chain_append(db)
+    existing = db.scalars(
+        select(StoredRecord).where(StoredRecord.module == "audit_events")
+    ).all()
+    has_chain_metadata = any(
+        any(key in row.payload for key in ("chain_sequence", "previous_hash", "chain_hash"))
+        for row in existing
+    )
+    if has_chain_metadata:
+        return False
+
+    append_audit_event(
+        db,
+        module="audit",
+        entity_type="audit_chain",
+        entity_id="NEXUS-AUDIT-CHAIN",
+        action="initialized",
+        summary="Audit hash chain initialized by NEXUS API startup.",
+        actor="system:nexus-api",
+        changes={"chain_version": 1, "legacy_events_preserved": True},
+    )
+    db.commit()
+    return True

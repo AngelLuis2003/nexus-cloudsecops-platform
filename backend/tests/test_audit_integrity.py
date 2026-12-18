@@ -239,3 +239,72 @@ def test_unsigned_legacy_records_do_not_break_new_chain(isolated_db_session, mon
     assert "chain_hash" not in legacy.payload
     assert signed.payload["chain_sequence"] == 1
     assert signed.payload["previous_hash"] == "NEXUS-AUDIT-CHAIN-GENESIS-V1"
+
+
+
+def test_startup_initializes_chain_once_and_preserves_legacy_events(
+    isolated_db_session, monkeypatch
+):
+    from app.audit import initialize_audit_chain
+
+    isolated_db_session.add(
+        StoredRecord(
+            module="audit_events",
+            record_id="NX-AUDIT-LEGACY-BOOTSTRAP",
+            payload={
+                "id": "NX-AUDIT-LEGACY-BOOTSTRAP",
+                "module": "incidents",
+                "entity_type": "incident",
+                "entity_id": "NX-INC-LEGACY",
+                "action": "created",
+                "summary": "Existing legacy event.",
+                "actor": "admin@example.com",
+                "changes": {},
+                "occurred_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+    )
+    isolated_db_session.commit()
+    legacy_before = isolated_db_session.query(StoredRecord).filter(
+        StoredRecord.record_id == "NX-AUDIT-LEGACY-BOOTSTRAP"
+    ).one().payload.copy()
+
+    monkeypatch.setenv(
+        "AUDIT_SIGNING_KEY",
+        "dedicated-audit-signing-key-for-tests-at-least-32-bytes",
+    )
+    assert initialize_audit_chain(isolated_db_session) is True
+    assert initialize_audit_chain(isolated_db_session) is False
+
+    legacy_after = isolated_db_session.query(StoredRecord).filter(
+        StoredRecord.record_id == "NX-AUDIT-LEGACY-BOOTSTRAP"
+    ).one().payload
+    assert legacy_after == legacy_before
+
+    report = audit_integrity_report(isolated_db_session)
+    assert report["status"] == "partial"
+    assert report["unsigned_events"] == 1
+    assert report["chain_status"] == "verified"
+    assert report["chain_checked_events"] == 1
+    assert report["chain_invalid_events"] == 0
+
+    chain_event = isolated_db_session.query(StoredRecord).filter(
+        StoredRecord.module == "audit_events",
+        StoredRecord.record_id != "NX-AUDIT-LEGACY-BOOTSTRAP",
+    ).one().payload
+    assert chain_event["module"] == "audit"
+    assert chain_event["action"] == "initialized"
+    assert chain_event["actor"] == "system:nexus-api"
+    assert chain_event["chain_sequence"] == 1
+
+
+def test_startup_does_not_initialize_chain_without_signing_key(
+    isolated_db_session, monkeypatch
+):
+    from app.audit import initialize_audit_chain
+
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+    assert initialize_audit_chain(isolated_db_session) is False
+    assert isolated_db_session.query(StoredRecord).filter(
+        StoredRecord.module == "audit_events"
+    ).count() == 0

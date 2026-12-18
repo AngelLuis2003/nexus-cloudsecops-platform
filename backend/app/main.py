@@ -9,6 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import SessionLocal, StoredRecord, engine, initialize_database
+from app.audit import initialize_audit_chain
 from app.security import require_module_access
 from app.routers.audit import router as audit_router
 from app.routers.auth import bootstrap_admin, router as auth_router
@@ -42,6 +43,8 @@ async def lifespan(app: FastAPI):
         seed_compliance(db)
         seed_threats(db)
         seed_vulnerabilities(db)
+        if initialize_audit_chain(db):
+            print("NEXUS_AUDIT_CHAIN_INITIALIZED", flush=True)
 
     yield
 
