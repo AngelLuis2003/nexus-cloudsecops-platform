@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Activity, AlertTriangle, ArrowUpRight, CheckCircle2, Cloud, Database, FileCheck2, RefreshCw, ShieldAlert, Siren, WifiOff } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Cloud, Database, FileCheck2, RefreshCw, ShieldAlert, Siren, WifiOff } from "lucide-react";
 import { apiFetch } from "./api";
 import "./SecurityPostureOverview.css";
 
