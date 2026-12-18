@@ -206,9 +206,10 @@ def test_hash_chain_detects_removed_middle_or_first_event(isolated_db_session, m
     _append_sample(isolated_db_session)
     _append_sample(isolated_db_session)
 
-    first = isolated_db_session.query(StoredRecord).filter(
+    rows = isolated_db_session.query(StoredRecord).filter(
         StoredRecord.module == "audit_events"
-    ).all()[0]
+    ).all()
+    first = min(rows, key=lambda row: row.payload["chain_sequence"])
     isolated_db_session.delete(first)
     isolated_db_session.commit()
 
