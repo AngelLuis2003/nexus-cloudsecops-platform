@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Activity, AlertTriangle, ArrowUpRight, CheckCircle2, Cloud, Database, FileCheck2, RefreshCw, ShieldAlert, Siren, WifiOff } from "lucide-react";
 import { apiFetch } from "./api";
 
@@ -20,6 +20,11 @@ async function load<T>(path: string): Promise<T> {
 
 function initial<T>(): LoadState<T> {
   return { data: null, loading: true, error: "" };
+}
+
+function applyResult<T>(result: PromiseSettledResult<T>, setter: Dispatch<SetStateAction<LoadState<T>>>) {
+  if (result.status === "fulfilled") setter({ data: result.value, loading: false, error: "" });
+  else setter(current => ({ ...current, loading: false, error: result.reason instanceof Error ? result.reason.message : "Data source unavailable" }));
 }
 
 export default function SecurityPostureOverview() {
@@ -48,12 +53,11 @@ export default function SecurityPostureOverview() {
 
     Promise.allSettled(requests).then(results => {
       if (cancelled) return;
-      const setters = [setAssets, setVulnerabilities, setThreats, setIncidents, setCompliance] as const;
-      results.forEach((result, index) => {
-        const setter = setters[index] as (value: LoadState<unknown>) => void;
-        if (result.status === "fulfilled") setter({ data: result.value, loading: false, error: "" });
-        else setter(current => ({ ...current, loading: false, error: result.reason instanceof Error ? result.reason.message : "Data source unavailable" }));
-      });
+      applyResult(results[0] as PromiseSettledResult<Asset[]>, setAssets);
+      applyResult(results[1] as PromiseSettledResult<Vulnerability[]>, setVulnerabilities);
+      applyResult(results[2] as PromiseSettledResult<Threat[]>, setThreats);
+      applyResult(results[3] as PromiseSettledResult<Incident[]>, setIncidents);
+      applyResult(results[4] as PromiseSettledResult<Compliance>, setCompliance);
     });
     return () => { cancelled = true; };
   }, [refresh]);
