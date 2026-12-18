@@ -135,7 +135,7 @@ for all deployed traffic and keep `JWT_SECRET_KEY`, `NEXUS_ADMIN_EMAIL`, and
 
 Audit events store the authenticated account email as the actor. Newly appended events can be signed with HMAC-SHA256 and linked in a sequential SHA-256 hash chain when `AUDIT_SIGNING_KEY` is configured. The administrator-only integrity report verifies event signatures and chain continuity. Legacy unsigned events remain unchanged and are reported separately.
 
-The chain detects content changes, internal gaps, and reordering among retained chain entries. A database-only chain cannot prove deletion of its newest tail, database rollback, or compromise of the application and signing key. An independently controlled immutable log destination or externally stored checkpoint remains future hardening work.
+The chain detects content changes, internal gaps, and reordering among retained chain entries. A database-only chain cannot prove deletion of its newest tail, database rollback, or compromise of the application and signing key. An independently controlled immutable log destination remains future hardening work. Administrators can export a portable signed checkpoint with `GET /api/v1/audit-events/integrity/checkpoint` and later compare it with the current chain using `POST /api/v1/audit-events/integrity/checkpoint/verify`. The exported JSON must be retained outside the NEXUS database (for example, in a separately controlled offline location); generating it does not itself create an external backup or immutable log. The checkpoint uses the configured audit signing key, so compromise of that key remains outside this protection.
 
 ## Audit trail
 
