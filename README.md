@@ -133,16 +133,15 @@ when the API rejects the session. Tokens expire after 30 minutes. Use HTTPS
 for all deployed traffic and keep `JWT_SECRET_KEY`, `NEXUS_ADMIN_EMAIL`, and
 `NEXUS_ADMIN_PASSWORD` only in the backend deployment environment.
 
-Audit events now store the authenticated account email as the actor. This
-improves attribution but does not make the application audit feed tamper-proof;
-a separately controlled external log destination and stronger integrity
-controls remain future hardening work.
+Audit events store the authenticated account email as the actor. Newly appended events can be signed with HMAC-SHA256 and linked in a sequential SHA-256 hash chain when `AUDIT_SIGNING_KEY` is configured. The administrator-only integrity report verifies event signatures and chain continuity. Legacy unsigned events remain unchanged and are reported separately.
+
+The chain detects content changes, internal gaps, and reordering among retained chain entries. A database-only chain cannot prove deletion of its newest tail, database rollback, or compromise of the application and signing key. An independently controlled immutable log destination or externally stored checkpoint remains future hardening work.
 
 ## Audit trail
 
 NEXUS exposes a persisted, read-only audit event feed at `GET /api/v1/audit-events`.
 Events are appended in the same database transaction as supported incident, threat,
-risk-case, vulnerability, and compliance mutations. The endpoint supports a module filter and a
+risk-case, vulnerability, compliance, and administrator-managed identity mutations. The endpoint supports a module filter and a
 bounded result limit (`1..500`). Evidence text, response notes, treatment plans,
 and analyst notes are not copied into audit event payloads; the event records only
 whether those text fields changed. Supported mutation events identify the
@@ -162,7 +161,7 @@ The GitHub Actions workflow runs backend tests and the frontend production build
 
 ## Data, integrations, and security boundaries
 
-- The overview endpoint currently returns static demonstration metrics. They are not live cloud telemetry and must not be interpreted as a real security assessment.
+- The Overview dashboard derives its security-posture metrics from persisted NEXUS application records. These include illustrative assessment data and are not live cloud telemetry or a verified assessment of an AWS account.
 - The application includes database-backed records and initial JWT authentication. Production identity integration, expanded authorization controls, and operational hardening remain areas for continued development.
 - No AWS account is currently connected. Cloud discovery, provider-native threat feeds, and live cloud posture assessment must not be represented as active integrations.
 - Never commit cloud credentials, API keys, passwords, private keys, database URLs, or real customer data. Store secrets in deployment environment settings and use non-sensitive examples in documentation.
@@ -208,7 +207,7 @@ The administrator-only Operations metrics workspace presents the API metrics end
 
 ## Audit event integrity verification
 
-NEXUS can optionally sign newly appended audit events with HMAC-SHA256. Configure a dedicated `AUDIT_SIGNING_KEY` in the backend hosting environment (Render), using at least 32 bytes of high-entropy random data. Keep this key separate from `JWT_SECRET_KEY`; never commit it to Git or expose it to the frontend. Keep the same key across deploys and backups. If the key is absent, previously signed events are reported as unverifiable. Replacing it with a different non-empty key makes prior signatures fail verification; do not rotate it without a migration design that retains the old key for verification.
+NEXUS signs newly appended audit events with HMAC-SHA256 and links them into a sequential hash chain when the dedicated signing key is configured. Configure a dedicated `AUDIT_SIGNING_KEY` in the backend hosting environment (Render), using at least 32 bytes of high-entropy random data. Keep this key separate from `JWT_SECRET_KEY`; never commit it to Git or expose it to the frontend. Keep the same key across deploys and backups. If the key is absent, previously signed events are reported as unverifiable. Replacing it with a different non-empty key makes prior signatures fail verification; do not rotate it without a migration design that retains the old key for verification.
 
 If `AUDIT_SIGNING_KEY` is absent or shorter than 32 bytes, normal application writes continue and new audit events are stored unsigned. The administrator integrity report marks these as unsigned/partial. If signed events exist but the key is unavailable, the report says verification is unavailable rather than falsely declaring tampering. Existing historical unsigned events remain readable and are never represented as verified.
 
