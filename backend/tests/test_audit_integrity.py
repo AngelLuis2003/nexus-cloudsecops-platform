@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.audit import append_audit_event, audit_integrity_report
+from app.audit import append_audit_event, audit_integrity_report, create_audit_checkpoint, verify_audit_checkpoint
 from app.database import StoredRecord, get_db
 from app.main import app
 from app.security import get_current_user
@@ -308,3 +308,56 @@ def test_startup_does_not_initialize_chain_without_signing_key(
     assert isolated_db_session.query(StoredRecord).filter(
         StoredRecord.module == "audit_events"
     ).count() == 0
+
+
+
+def test_external_audit_checkpoint_verifies_after_new_events(isolated_db_session, monkeypatch):
+    monkeypatch.setenv("AUDIT_SIGNING_KEY", "dedicated-audit-signing-key-for-tests-at-least-32-bytes")
+    _append_sample(isolated_db_session)
+    checkpoint = create_audit_checkpoint(isolated_db_session)
+    assert checkpoint is not None
+    assert checkpoint["chain_sequence"] == 1
+
+    _append_sample(isolated_db_session)
+    result = verify_audit_checkpoint(isolated_db_session, checkpoint)
+    assert result["status"] == "verified"
+    assert result["checkpoint_chain_sequence"] == 1
+    assert result["current_chain_sequence"] == 2
+    assert result["new_events_since_checkpoint"] == 1
+
+
+def test_external_audit_checkpoint_detects_removed_chain_tail(isolated_db_session, monkeypatch):
+    monkeypatch.setenv("AUDIT_SIGNING_KEY", "dedicated-audit-signing-key-for-tests-at-least-32-bytes")
+    _append_sample(isolated_db_session)
+    _append_sample(isolated_db_session)
+    checkpoint = create_audit_checkpoint(isolated_db_session)
+    assert checkpoint is not None
+    assert checkpoint["chain_sequence"] == 2
+
+    latest = isolated_db_session.query(StoredRecord).filter(
+        StoredRecord.module == "audit_events"
+    ).all()
+    tail = next(row for row in latest if row.payload.get("chain_sequence") == 2)
+    isolated_db_session.delete(tail)
+    isolated_db_session.commit()
+
+    result = verify_audit_checkpoint(isolated_db_session, checkpoint)
+    assert result["status"] == "rollback_detected"
+    assert result["current_chain_sequence"] == 1
+
+
+def test_external_audit_checkpoint_rejects_tampering(isolated_db_session, monkeypatch):
+    monkeypatch.setenv("AUDIT_SIGNING_KEY", "dedicated-audit-signing-key-for-tests-at-least-32-bytes")
+    _append_sample(isolated_db_session)
+    checkpoint = create_audit_checkpoint(isolated_db_session)
+    assert checkpoint is not None
+
+    checkpoint["chain_head_hash"] = "0" * 64
+    result = verify_audit_checkpoint(isolated_db_session, checkpoint)
+    assert result["status"] == "invalid_checkpoint"
+
+
+def test_external_audit_checkpoint_requires_signing_key_and_valid_chain(isolated_db_session, monkeypatch):
+    monkeypatch.delenv("AUDIT_SIGNING_KEY", raising=False)
+    assert create_audit_checkpoint(isolated_db_session) is None
+    assert verify_audit_checkpoint(isolated_db_session, {})["status"] == "unavailable"
