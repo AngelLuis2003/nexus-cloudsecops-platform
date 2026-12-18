@@ -109,6 +109,9 @@ function App({ currentUserRole }: { currentUserRole: string }) {
   const [auditIntegrity, setAuditIntegrity] = useState<AuditIntegrity | null>(null);
   const [auditIntegrityError, setAuditIntegrityError] = useState("");
   const [auditIntegrityLoading, setAuditIntegrityLoading] = useState(false);
+  const [auditCheckpointLoading, setAuditCheckpointLoading] = useState(false);
+  const [auditCheckpointMessage, setAuditCheckpointMessage] = useState("");
+  const [auditCheckpointError, setAuditCheckpointError] = useState("");
   const [riskLoading, setRiskLoading] = useState(false);
   const [riskError, setRiskError] = useState("");
   const [riskRefresh, setRiskRefresh] = useState(0);
@@ -289,6 +292,57 @@ function App({ currentUserRole }: { currentUserRole: string }) {
       .finally(() => { if (!cancelled) setAuditIntegrityLoading(false); });
     return () => { cancelled = true; };
   }, [active, auditRefresh, currentUserRole]);
+
+
+  const exportAuditCheckpoint = async () => {
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
+    setAuditCheckpointLoading(true);
+    setAuditCheckpointMessage("");
+    setAuditCheckpointError("");
+    try {
+      const response = await apiFetch(`${apiBaseUrl}/api/v1/audit-events/integrity/checkpoint`);
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || `Checkpoint export failed (${response.status})`);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `nexus-audit-checkpoint-${payload.chain_sequence || "latest"}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      setAuditCheckpointMessage("Checkpoint exported. Store the JSON file outside NEXUS and outside its database.");
+    } catch (error) {
+      setAuditCheckpointError(error instanceof Error ? error.message : "Unable to export audit checkpoint");
+    } finally {
+      setAuditCheckpointLoading(false);
+    }
+  };
+
+  const verifyAuditCheckpointFile = async (file: File | undefined) => {
+    if (!file) return;
+    const apiBaseUrl = import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com";
+    setAuditCheckpointLoading(true);
+    setAuditCheckpointMessage("");
+    setAuditCheckpointError("");
+    try {
+      const checkpoint = JSON.parse(await file.text());
+      const response = await apiFetch(`${apiBaseUrl}/api/v1/audit-events/integrity/checkpoint/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkpoint })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || `Checkpoint verification failed (${response.status})`);
+      const status = String(payload.status || "unknown").replaceAll("_", " ");
+      setAuditCheckpointMessage(`Checkpoint verification: ${status}. ${payload.reason || ""}`.trim());
+    } catch (error) {
+      setAuditCheckpointError(error instanceof Error ? error.message : "Unable to verify audit checkpoint file");
+    } finally {
+      setAuditCheckpointLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (active !== "Executive risk dashboard") return;
@@ -946,8 +1000,14 @@ function App({ currentUserRole }: { currentUserRole: string }) {
                 <section className="panel inventory-panel audit-integrity-panel">
                   <div className="panel-heading inventory-heading">
                     <div><h3>Audit integrity verification</h3><p>Cryptographic verification of signed audit-event content</p></div>
-                    <button className="subtle-button" onClick={() => setAuditRefresh(value => value + 1)} disabled={auditIntegrityLoading}><RefreshCw size={14} className={auditIntegrityLoading ? "spin" : ""}/> Verify again</button>
+                    <button className="subtle-button" onClick={() => setAuditRefresh(value => value + 1)} disabled={auditIntegrityLoading || auditCheckpointLoading}><RefreshCw size={14} className={auditIntegrityLoading ? "spin" : ""}/> Verify again</button>
+                    <button className="subtle-button" onClick={exportAuditCheckpoint} disabled={auditCheckpointLoading || auditIntegrityLoading}>{auditCheckpointLoading ? "Working..." : "Export checkpoint"}</button>
+                    <label className="subtle-button">Verify saved checkpoint
+                      <input aria-label="Select saved audit checkpoint JSON" type="file" accept=".json,application/json" disabled={auditCheckpointLoading || auditIntegrityLoading} onChange={event => { void verifyAuditCheckpointFile(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+                    </label>
                   </div>
+                  {auditCheckpointError && <div className="inventory-state error-state"><AlertTriangle size={16}/>{auditCheckpointError}</div>}
+                  {auditCheckpointMessage && <div className="inventory-state">{auditCheckpointMessage}</div>}
                   {auditIntegrityLoading ? <div className="inventory-state">Verifying audit signatures...</div> :
                     auditIntegrityError ? <div className="inventory-state error-state"><AlertTriangle size={17}/>{auditIntegrityError}</div> :
                     auditIntegrity && <div className="audit-integrity-content">
