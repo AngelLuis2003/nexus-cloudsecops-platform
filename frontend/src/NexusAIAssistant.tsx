@@ -309,7 +309,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
       )}
       <button type="button" className={`nexus-ai-launcher ${open ? "active" : ""}`} onClick={() => setOpen(value => !value)} aria-label={open ? "Hide NEXUS AI Assistant" : "Open NEXUS AI Assistant"}>
         {open ? (
-          <X size={22} />
+          <X size={16} />
         ) : (
           <span className="nexus-ai-robot" aria-hidden="true">
             <span className="nexus-ai-robot-antenna" />
