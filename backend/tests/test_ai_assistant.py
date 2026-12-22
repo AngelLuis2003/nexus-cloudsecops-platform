@@ -1,11 +1,11 @@
-from types import SimpleNamespace
-
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 
-def test_ai_assistant_returns_documented_answer_without_external_provider():
+def test_ai_assistant_returns_documented_answer_without_external_provider(monkeypatch):
+    monkeypatch.delenv("NEXUS_AI_API_KEY", raising=False)
+    monkeypatch.delenv("NEXUS_AI_MODEL", raising=False)
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/ai-assistant/chat",
