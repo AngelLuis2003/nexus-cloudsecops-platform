@@ -511,3 +511,25 @@ body{zoom:1.12}
 .audit-integrity-counts b{color:#e4f1fa;font:600 16px 'DM Mono',monospace}
 .audit-integrity-content>p{grid-column:1/-1;margin:0;color:#7892a8;font-size:10px;line-height:1.6}
 @media(max-width:700px){.audit-integrity-content{grid-template-columns:1fr}.audit-integrity-content>p{grid-column:auto}}
+
+
+/* Desktop sidebar: keep header and system status fixed while navigation scrolls independently. */
+@media (min-width: 761px) {
+  .sidebar {
+    overflow: hidden;
+  }
+  .sidebar nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-content: start;
+    scrollbar-width: thin;
+    scrollbar-color: #29465d transparent;
+  }
+  .sidebar .brand,
+  .sidebar .workspace-label,
+  .sidebar .sidebar-bottom {
+    flex-shrink: 0;
+  }
+}
