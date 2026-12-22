@@ -132,3 +132,14 @@ def test_threat_knowledge_does_not_claim_undocumented_ui_or_filters():
     assert "does not define severity or asset query filters" in content
     assert "automatic incident creation/linking" in content
     assert "written to audit trail" in content
+
+
+def test_chat_request_normalizes_legacy_history_payload_shapes():
+    from app.routers.ai_assistant import ChatRequest
+
+    message = {"role": "user", "content": "previous question"}
+    assert ChatRequest(message="next", history=[message]).history[0].content == "previous question"
+    assert ChatRequest(message="next", history='[{"role":"user","content":"previous question"}]').history[0].content == "previous question"
+    assert ChatRequest(message="next", history={"messages": [message]}).history[0].content == "previous question"
+    assert ChatRequest(message="next", history={"unexpected": "shape"}).history == []
+    assert ChatRequest(message="next", history="not-json").history == []

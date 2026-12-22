@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { FormEvent } from "react";
 import { Bot, ChevronDown, Send, ShieldCheck, Sparkles, X } from "lucide-react";
 import { apiFetch } from "./api";
@@ -55,7 +56,13 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     event?.preventDefault();
     const text = (suggested ?? input).trim();
     if (!text || loading) return;
-    // The API validates every history item at 2,000 characters. Assistant replies can be longer, so keep the most recent tail of each item before sending it.\n    const history = messages.slice(-12).map(({ role, content }) => ({ role, content: content.slice(-2000) }));
+    // Always serialize history as a plain array of validated message objects.
+    const history: ChatMessage[] = Array.isArray(messages)
+      ? messages.slice(-12).map(({ role, content }) => ({
+          role,
+          content: String(content).slice(-2000),
+        }))
+      : [];
     const nextMessages: ChatMessage[] = [...messages, { role: "user", content: text }];
     setMessages(nextMessages);
     setInput("");
@@ -85,7 +92,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     }
   }
 
-  return (
+  return createPortal((
     <div className="nexus-ai-root">
       {open && (
         <section className="nexus-ai-panel" role="dialog" aria-label="NEXUS AI Assistant">
@@ -148,5 +155,5 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
       </button>
       {!open && <span className="nexus-ai-robot-shadow" aria-hidden="true" />}
     </div>
-  );
+  ), document.body);
 }

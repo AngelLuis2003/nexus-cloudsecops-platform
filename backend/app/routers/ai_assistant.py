@@ -1,3 +1,4 @@
+import json
 import os
 import threading
 import time
@@ -6,7 +7,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.database import User
 from app.security import get_current_user
@@ -29,6 +30,21 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     history: list[ChatMessage] = Field(default_factory=list, max_length=_MAX_HISTORY)
     module: str = Field(default="Overview", max_length=80)
+
+    @field_validator("history", mode="before")
+    @classmethod
+    def normalize_history(cls, value):
+        """Accept legacy JSON-encoded/wrapped history and safely default invalid history."""
+        if value is None or value == "":
+            return []
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except (TypeError, ValueError):
+                return []
+        if isinstance(value, dict):
+            value = value.get("messages", value.get("history", []))
+        return value if isinstance(value, list) else []
 
 
 class ChatResponse(BaseModel):
