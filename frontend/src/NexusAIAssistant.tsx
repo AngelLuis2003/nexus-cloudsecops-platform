@@ -51,6 +51,30 @@ function getApiErrorMessage(payload: unknown): string {
   return "The assistant could not process your request. Please try again.";
 }
 
+const SPANISH_SPEECH_WORDS = new Set(["el", "la", "los", "las", "un", "una", "que", "de", "del", "en", "con", "por", "para", "como", "qué", "cómo", "es", "son", "está", "están", "puede", "pueden", "debes", "debe", "también", "seguridad", "amenaza", "activo", "vulnerabilidad", "riesgo", "incidente", "respuesta"]);
+const ENGLISH_SPEECH_WORDS = new Set(["the", "a", "an", "and", "or", "but", "to", "of", "in", "on", "for", "with", "is", "are", "was", "were", "this", "that", "you", "your", "can", "should", "what", "how", "security", "threat", "asset", "vulnerability", "risk", "incident", "response"]);
+
+function detectSpeechLanguage(text: string): "en" | "es" {
+  const words = text.toLowerCase().match(/[a-záéíóúüñ]+/g) || [];
+  let spanishScore = 0;
+  let englishScore = 0;
+  for (const word of words) {
+    if (SPANISH_SPEECH_WORDS.has(word)) spanishScore += 1;
+    if (ENGLISH_SPEECH_WORDS.has(word)) englishScore += 1;
+  }
+  if (/[áéíóúüñ¿¡]/i.test(text)) spanishScore += 2;
+  return spanishScore > englishScore ? "es" : "en";
+}
+
+function selectSpeechVoice(language: "en" | "es", voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  const preferred = language === "en" ? ["en-us", "en-gb", "en"] : ["es-do", "es-mx", "es-es", "es"];
+  for (const locale of preferred) {
+    const voice = voices.find(item => item.lang.toLowerCase() === locale);
+    if (voice) return voice;
+  }
+  return voices.find(item => item.lang.toLowerCase().startsWith(language));
+}
+
 const suggestions = [
   "What does a critical vulnerability mean?",
   "How do I investigate a threat detection?",
@@ -107,10 +131,10 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(content);
-    const spanishVoice = window.speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase().startsWith("es-do"))
-      || window.speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase().startsWith("es"));
-    utterance.lang = spanishVoice?.lang || "es-ES";
-    if (spanishVoice) utterance.voice = spanishVoice;
+    const language = detectSpeechLanguage(content);
+    const voice = selectSpeechVoice(language, window.speechSynthesis.getVoices());
+    utterance.lang = voice?.lang || (language === "en" ? "en-US" : "es-ES");
+    if (voice) utterance.voice = voice;
     utterance.onend = () => {
       if (speechUtteranceRef.current !== utterance) return;
       speechUtteranceRef.current = null;
