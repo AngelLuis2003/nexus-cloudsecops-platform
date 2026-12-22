@@ -77,15 +77,15 @@ KNOWLEDGE = [
         "keywords": ["threat", "detection", "alert", "event", "evidence", "rule", "signal", "cloudtrail", "config", "authentication", "brute force", "ssh", "acl", "api anomaly"],
         "aliases": ["threat detection", "investigate an alert", "security alert", "suspicious activity"],
         "content": (
-            "Threat Detection uses GET /api/v1/threats and PATCH /api/v1/threats/{detection_id}. Detection "
-            "records include rule_id, title, description, severity, related asset, event_type, source, status, "
+            "Threat Detection exposes GET /api/v1/threats to list persisted detections and PATCH /api/v1/threats/{detection_id}. Detection "
+            "records include id, rule_id, title, description, severity, asset_id, asset_name, event_type, source, status, "
             "detected_at, and evidence. Allowed statuses are New, Investigating, Resolved, and False Positive. "
-            "A status change is persisted, audited, and added to related risk-case activity. Current rules evaluate "
+            "A changed status is persisted, written to Audit Trail, and appended to related risk-case activity. The documented API does not define severity or asset query filters, a separate detail endpoint, analyst notes on detections, or automatic incident creation/linking; do not tell users these capabilities exist. Current rules evaluate "
             "illustrative sample events: public storage ACL changes (Critical), SSH ingress rule additions (High), "
             "at least 20 failed authentication attempts (High), and API request volume at least five times its "
             "sample baseline (Medium). The source labels mention CloudTrail, Config, auth logs, and API telemetry "
             "samples; these are not live AWS feeds. A detection is a signal to validate, not proof of compromise. "
-            "Check the evidence, asset, expected change window, identity, and related activity before escalation."
+            "Recommend reviewing the recorded evidence, associated asset, expected change window, identity context when independently available, and related activity before escalation. Distinguish these analyst recommendations from NEXUS features."
         ),
     },
     {
