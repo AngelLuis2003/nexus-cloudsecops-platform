@@ -1,0 +1,110 @@
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { Bot, ChevronDown, MessageCircle, Send, ShieldCheck, Sparkles, X } from "lucide-react";
+import { apiFetch } from "./api";
+import "./NexusAIAssistant.css";
+
+type ChatMessage = { role: "user" | "assistant"; content: string };
+type ChatResponse = { answer: string; mode: "ai" | "knowledge"; sources: string[] };
+
+const suggestions = [
+  "What does a critical vulnerability mean?",
+  "How do I investigate a threat detection?",
+  "How should I interpret the risk score?",
+];
+
+export default function NexusAIAssistant({ activeModule }: { activeModule: string }) {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [mode, setMode] = useState<"ai" | "knowledge" | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, loading, open]);
+
+  async function sendMessage(event?: FormEvent, suggested?: string) {
+    event?.preventDefault();
+    const text = (suggested ?? input).trim();
+    if (!text || loading) return;
+    const history = messages.slice(-8);
+    const nextMessages: ChatMessage[] = [...messages, { role: "user", content: text }];
+    setMessages(nextMessages);
+    setInput("");
+    setError("");
+    setLoading(true);
+    try {
+      const response = await apiFetch(
+        `${import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com"}/api/v1/ai-assistant/chat`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, history, module: activeModule }),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || "The assistant could not process your request.");
+      const result = payload as ChatResponse;
+      setMode(result.mode);
+      setMessages(current => [...current, { role: "assistant", content: result.answer }]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to reach NEXUS AI Assistant.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="nexus-ai-root">
+      {open && (
+        <section className="nexus-ai-panel" role="dialog" aria-label="NEXUS AI Assistant">
+          <header className="nexus-ai-header">
+            <div className="nexus-ai-avatar"><Bot size={20} /></div>
+            <div className="nexus-ai-heading">
+              <strong>NEXUS AI Assistant</strong>
+              <span><i /> {mode === "ai" ? "AI engine connected" : "Knowledge base ready"}</span>
+            </div>
+            <button type="button" className="nexus-ai-icon-button" onClick={() => setOpen(false)} aria-label="Minimize assistant"><ChevronDown size={19} /></button>
+            <button type="button" className="nexus-ai-icon-button" onClick={() => { setOpen(false); setMessages([]); setError(""); }} aria-label="Close assistant"><X size={18} /></button>
+          </header>
+
+          <div className="nexus-ai-context"><ShieldCheck size={13} /> SECURE SESSION <span>·</span> {activeModule.toUpperCase()}</div>
+
+          <div className="nexus-ai-messages" ref={listRef} aria-live="polite">
+            {messages.length === 0 && (
+              <div className="nexus-ai-welcome">
+                <div className="nexus-ai-welcome-icon"><Sparkles size={19} /></div>
+                <h3>Hello! I'm your NEXUS AI Assistant.</h3>
+                <p>I can explain NEXUS modules, help interpret security findings, and guide you through common workflows.</p>
+                <span className="nexus-ai-section-label">SUGGESTED QUESTIONS</span>
+                {suggestions.map(item => (
+                  <button key={item} type="button" className="nexus-ai-suggestion" onClick={() => void sendMessage(undefined, item)}>{item}</button>
+                ))}
+              </div>
+            )}
+            {messages.map((message, index) => (
+              <div key={index} className={`nexus-ai-message ${message.role}`}>
+                {message.role === "assistant" && <span className="nexus-ai-message-avatar"><Bot size={14} /></span>}
+                <p>{message.content}</p>
+              </div>
+            ))}
+            {loading && <div className="nexus-ai-typing"><span /><span /><span /> <small>Thinking...</small></div>}
+            {error && <div className="nexus-ai-error" role="alert">{error}</div>}
+          </div>
+
+          <form className="nexus-ai-composer" onSubmit={event => void sendMessage(event)}>
+            <input value={input} onChange={event => setInput(event.target.value)} placeholder="Ask NEXUS anything..." aria-label="Message NEXUS AI Assistant" maxLength={2000} disabled={loading} />
+            <button type="submit" disabled={!input.trim() || loading} aria-label="Send message"><Send size={17} /></button>
+          </form>
+          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live platform data is not connected yet.</div>
+        </section>
+      )}
+      <button type="button" className={`nexus-ai-launcher ${open ? "active" : ""}`} onClick={() => setOpen(value => !value)} aria-label={open ? "Hide NEXUS AI Assistant" : "Open NEXUS AI Assistant"}>
+        {open ? <X size={22} /> : <MessageCircle size={22} />}
+        {!open && <span className="nexus-ai-launcher-pulse" />}
+      </button>
+    </div>
+  );
+}
