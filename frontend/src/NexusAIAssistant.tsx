@@ -7,6 +7,31 @@ import "./NexusAIAssistant.css";
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type ChatResponse = { answer: string; mode: "ai" | "knowledge"; sources: string[] };
 
+function readableError(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() || null;
+  if (Array.isArray(value)) {
+    const messages = value.map(readableError).filter((item): item is string => Boolean(item));
+    return messages.length ? messages.join("; ") : null;
+  }
+  if (!value || typeof value !== "object") return null;
+
+  const detail = value as Record<string, unknown>;
+  const message = readableError(detail.message) || readableError(detail.msg);
+  const location = Array.isArray(detail.loc)
+    ? detail.loc.filter((part): part is string | number => typeof part === "string" || typeof part === "number").join(".")
+    : "";
+  if (message) return location ? `${location}: ${message}` : message;
+  return readableError(detail.detail) || readableError(detail.error);
+}
+
+function getApiErrorMessage(payload: unknown): string {
+  if (payload && typeof payload === "object" && "detail" in payload) {
+    const message = readableError((payload as { detail: unknown }).detail);
+    if (message) return message;
+  }
+  return "The assistant could not process your request. Please try again.";
+}
+
 const suggestions = [
   "What does a critical vulnerability mean?",
   "How do I investigate a threat detection?",
@@ -46,10 +71,13 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
         },
       );
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.detail || "The assistant could not process your request.");
+      if (!response.ok) throw new Error(getApiErrorMessage(payload));
+      if (!payload || typeof payload !== "object" || typeof (payload as { answer?: unknown }).answer !== "string" || !(payload as { answer: string }).answer.trim()) {
+        throw new Error("NEXUS AI returned an unexpected response format. Please try again.");
+      }
       const result = payload as ChatResponse;
-      setMode(result.mode);
-      setMessages(current => [...current, { role: "assistant", content: result.answer }]);
+      if (result.mode === "ai" || result.mode === "knowledge") setMode(result.mode);
+      setMessages(current => [...current, { role: "assistant", content: result.answer.trim() }]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to reach NEXUS AI Assistant.");
     } finally {
