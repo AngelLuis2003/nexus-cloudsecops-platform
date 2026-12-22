@@ -276,7 +276,7 @@ KNOWLEDGE = [
             "provider is configured server-side using NEXUS_AI_API_KEY and NEXUS_AI_MODEL; the endpoint hostname "
             "must be trusted through NEXUS_AI_ALLOWED_HOSTS and HTTPS. Without provider credentials it uses the "
             "local curated knowledge base and makes no model-provider API call. Requests are limited to 20 per "
-            "user per minute in the current process, messages to 2000 characters, and history to 8 messages. "
+            "user per minute in the current process, messages to 2000 characters, and history to 12 messages. "
             "Do not share secrets or confidential customer data in prompts."
         ),
     },
