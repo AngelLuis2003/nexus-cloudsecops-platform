@@ -63,3 +63,44 @@ def test_provider_url_allows_explicitly_trusted_provider_host(monkeypatch):
     monkeypatch.setenv("NEXUS_AI_BASE_URL", "https://api.example-provider.com/v1")
     monkeypatch.setenv("NEXUS_AI_ALLOWED_HOSTS", "api.example-provider.com")
     assert _validated_provider_url() == "https://api.example-provider.com/v1"
+
+
+def test_knowledge_base_covers_all_current_application_areas():
+    from app.ai_knowledge import KNOWLEDGE
+
+    ids = {item["id"] for item in KNOWLEDGE}
+    assert {
+        "product-overview",
+        "overview",
+        "assets",
+        "vulnerabilities",
+        "threat-detection",
+        "incident-response",
+        "compliance",
+        "risk-engine",
+        "risk-cases",
+        "audit-trail",
+        "operations",
+        "user-management",
+        "security-architecture",
+        "cloud-devsecops",
+        "data-integrations",
+        "ai-assistant",
+    } <= ids
+
+
+def test_knowledge_retrieval_uses_active_module_context():
+    from app.ai_knowledge import retrieve_knowledge
+
+    results = retrieve_knowledge("How do I export a checkpoint?", module="Audit Trail")
+    assert results
+    assert results[0]["id"] == "audit-trail"
+
+
+def test_knowledge_explains_sample_data_and_no_live_aws_connection():
+    from app.ai_knowledge import retrieve_knowledge
+
+    results = retrieve_knowledge("Is NEXUS connected to AWS?")
+    assert results
+    assert results[0]["id"] == "data-integrations"
+    assert "no live AWS telemetry" in results[0]["content"]
