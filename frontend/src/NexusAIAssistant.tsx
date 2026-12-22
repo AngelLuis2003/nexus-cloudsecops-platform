@@ -1,12 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FormEvent } from "react";
-import { Bot, ChevronDown, Pause, Play, Send, ShieldCheck, Sparkles, Square, Volume2, X } from "lucide-react";
+import { Bot, ChevronDown, Mic, MicOff, Pause, Play, Send, ShieldCheck, Sparkles, Square, Volume2, X } from "lucide-react";
 import { apiFetch } from "./api";
 import "./NexusAIAssistant.css";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type ChatResponse = { answer: string; mode: "ai" | "knowledge"; sources: string[] };
+
+type SpeechRecognitionAlternativeLike = { transcript: string };
+type SpeechRecognitionResultLike = { isFinal: boolean; [index: number]: SpeechRecognitionAlternativeLike };
+type SpeechRecognitionEventLike = { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> };
+type SpeechRecognitionLike = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionLike;
+  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+};
 
 function readableError(value: unknown): string | null {
   if (typeof value === "string") return value.trim() || null;
@@ -51,7 +69,12 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
   const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [speakingMessageIndex, setSpeakingMessageIndex] = useState<number | null>(null);
   const [speechPaused, setSpeechPaused] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+  const microphoneSupported = typeof window !== "undefined" && Boolean(
+    (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition,
+  );
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -106,10 +129,71 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     window.speechSynthesis.speak(utterance);
   }
 
+  function stopListening() {
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    setListening(false);
+  }
+
+  function startListening() {
+    if (!microphoneSupported) {
+      setError("Voice input is not supported by this browser. Please use the latest Chrome or Edge, or type your message.");
+      return;
+    }
+    if (loading) return;
+    setError("");
+    const SpeechRecognitionApi = (window as SpeechWindow).SpeechRecognition
+      || (window as SpeechWindow).webkitSpeechRecognition;
+    if (!SpeechRecognitionApi) return;
+
+    const recognition = new SpeechRecognitionApi();
+    recognition.lang = "es-DO";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.onresult = event => {
+      const transcript = Array.from(event.results)
+        .slice(event.resultIndex)
+        .filter(result => result.isFinal)
+        .map(result => result[0]?.transcript || "")
+        .join(" ")
+        .trim();
+      if (transcript) void sendMessage(undefined, transcript);
+    };
+    recognition.onerror = event => {
+      const messages: Record<string, string> = {
+        "not-allowed": "Microphone permission was denied. Allow microphone access in your browser and try again.",
+        "no-speech": "No speech was detected. Please try speaking again.",
+        "audio-capture": "No microphone was found. Check your microphone connection.",
+        "network": "The browser speech service is unavailable. Please try again or type your message.",
+      };
+      setError(messages[event.error] || "Voice recognition could not start. Please try again.");
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    recognition.onend = () => {
+      setListening(false);
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
+    };
+    recognitionRef.current = recognition;
+    setListening(true);
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setListening(false);
+      setError("The microphone could not be started. Please try again.");
+    }
+  }
+
   useEffect(() => {
-    if (!open) stopSpeech();
+    if (!open) {
+      stopSpeech();
+      stopListening();
+    }
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
     };
   }, [open]);
 
@@ -205,10 +289,22 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
           </div>
 
           <form className="nexus-ai-composer" onSubmit={event => void sendMessage(event)}>
-            <input ref={inputRef} value={input} onChange={event => setInput(event.target.value)} placeholder="Ask NEXUS anything..." aria-label="Message NEXUS AI Assistant" maxLength={2000} />
+            <input ref={inputRef} value={input} onChange={event => setInput(event.target.value)} placeholder={listening ? "Listening... speak now" : "Ask NEXUS anything..."} aria-label="Message NEXUS AI Assistant" maxLength={2000} />
+            {microphoneSupported && (
+              <button
+                type="button"
+                className={`nexus-ai-mic-button ${listening ? "listening" : ""}`}
+                onClick={() => listening ? stopListening() : startListening()}
+                disabled={loading}
+                aria-label={listening ? "Stop microphone recording" : "Speak to NEXUS AI"}
+                title={listening ? "Stop listening" : "Speak"}
+              >
+                {listening ? <MicOff size={17} /> : <Mic size={17} />}
+              </button>
+            )}
             <button type="submit" disabled={!input.trim() || loading} aria-label="Send message"><Send size={17} /></button>
           </form>
-          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Voice playback uses your browser and does not send audio to another service. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
+          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Voice input uses your browser's speech recognition and requires microphone permission. Voice replies are played through your browser. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
         </section>
       )}
       <button type="button" className={`nexus-ai-launcher ${open ? "active" : ""}`} onClick={() => setOpen(value => !value)} aria-label={open ? "Hide NEXUS AI Assistant" : "Open NEXUS AI Assistant"}>
