@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.routers.ai_assistant import _validated_provider_url
+from app.routers.ai_assistant import _completion_was_truncated, _validated_provider_url
 
 
 def test_ai_assistant_returns_documented_answer_without_external_provider(monkeypatch):
@@ -113,3 +113,22 @@ def test_knowledge_retrieval_supports_spanish_questions():
     results = retrieve_knowledge("¿Cómo investigo una amenaza sospechosa?", module="Threat Detection")
     assert results
     assert results[0]["id"] == "threat-detection"
+
+
+
+def test_provider_completion_truncation_is_detected():
+    assert _completion_was_truncated({"finish_reason": "length"}) is True
+    assert _completion_was_truncated({"finish_reason": "stop"}) is False
+    assert _completion_was_truncated({}) is False
+
+
+def test_threat_knowledge_does_not_claim_undocumented_ui_or_filters():
+    from app.ai_knowledge import retrieve_knowledge
+
+    results = retrieve_knowledge("How do I investigate a threat and filter by severity?", module="Threat Detection")
+    assert results
+    threat = next(item for item in results if item["id"] == "threat-detection")
+    content = threat["content"].lower()
+    assert "does not define severity or asset query filters" in content
+    assert "automatic incident creation/linking" in content
+    assert "written to audit trail" in content
