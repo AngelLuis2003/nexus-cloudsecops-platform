@@ -104,3 +104,12 @@ def test_knowledge_explains_sample_data_and_no_live_aws_connection():
     assert results
     assert results[0]["id"] == "data-integrations"
     assert "no live AWS telemetry" in results[0]["content"]
+
+
+
+def test_knowledge_retrieval_supports_spanish_questions():
+    from app.ai_knowledge import retrieve_knowledge
+
+    results = retrieve_knowledge("¿Cómo investigo una amenaza sospechosa?", module="Threat Detection")
+    assert results
+    assert results[0]["id"] == "threat-detection"

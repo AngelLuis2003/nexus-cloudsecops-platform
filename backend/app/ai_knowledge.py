@@ -276,7 +276,7 @@ KNOWLEDGE = [
             "provider is configured server-side using NEXUS_AI_API_KEY and NEXUS_AI_MODEL; the endpoint hostname "
             "must be trusted through NEXUS_AI_ALLOWED_HOSTS and HTTPS. Without provider credentials it uses the "
             "local curated knowledge base and makes no model-provider API call. Requests are limited to 20 per "
-            "user per minute in the current process, messages to 2000 characters, and history to 8 messages. "
+            "user per minute in the current process, messages to 2000 characters, and history to 12 messages. "
             "Do not share secrets or confidential customer data in prompts."
         ),
     },
@@ -286,9 +286,31 @@ KNOWLEDGE = [
 def retrieve_knowledge(question: str, limit: int = 4, module: str | None = None) -> list[dict]:
     """Rank product-manual sections using exact token and alias overlap."""
     import re
+    import unicodedata
+
+    spanish_terms = {
+        "amenaza": "threat", "amenazas": "threat",
+        "deteccion": "detection", "detectar": "detection",
+        "alerta": "alert", "alertas": "alert",
+        "activo": "asset", "activos": "asset",
+        "inventario": "inventory",
+        "vulnerabilidad": "vulnerability", "vulnerabilidades": "vulnerability",
+        "incidente": "incident", "incidentes": "incident",
+        "cumplimiento": "compliance",
+        "auditoria": "audit", "auditorias": "audit",
+        "riesgo": "risk", "riesgos": "risk",
+        "usuario": "user", "usuarios": "user",
+        "operaciones": "operations",
+        "control": "control", "controles": "control",
+        "evidencia": "evidence", "evidencias": "evidence",
+        "panel": "dashboard", "resumen": "overview",
+        "modulo": "module", "modulos": "modules",
+    }
 
     def tokens(value: str) -> set[str]:
-        return set(re.findall(r"[a-z0-9+#.-]{2,}", value.lower()))
+        normalized = unicodedata.normalize("NFKD", value.lower()).encode("ascii", "ignore").decode("ascii")
+        raw_tokens = set(re.findall(r"[a-z0-9+#.-]{2,}", normalized))
+        return {spanish_terms.get(token, token) for token in raw_tokens}
 
     question_tokens = tokens(question)
     module_tokens = tokens(module or "")

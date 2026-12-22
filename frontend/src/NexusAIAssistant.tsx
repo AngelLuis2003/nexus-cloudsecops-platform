@@ -30,7 +30,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     event?.preventDefault();
     const text = (suggested ?? input).trim();
     if (!text || loading) return;
-    const history = messages.slice(-8);
+    const history = messages.slice(-12);
     const nextMessages: ChatMessage[] = [...messages, { role: "user", content: text }];
     setMessages(nextMessages);
     setInput("");
@@ -65,10 +65,10 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
             <div className="nexus-ai-avatar"><Bot size={20} /></div>
             <div className="nexus-ai-heading">
               <strong>NEXUS AI Assistant</strong>
-              <span><i /> {mode === "ai" ? "AI engine connected" : "Knowledge base ready"}</span>
+              <span><i /> {mode === "ai" ? "AI provider connected" : mode === "knowledge" ? "Documentation fallback" : "Ready to help"}</span>
             </div>
             <button type="button" className="nexus-ai-icon-button" onClick={() => setOpen(false)} aria-label="Minimize assistant"><ChevronDown size={19} /></button>
-            <button type="button" className="nexus-ai-icon-button" onClick={() => { setOpen(false); setMessages([]); setError(""); }} aria-label="Close assistant"><X size={18} /></button>
+            <button type="button" className="nexus-ai-icon-button" onClick={() => setOpen(false)} aria-label="Close assistant"><X size={18} /></button>
           </header>
 
           <div className="nexus-ai-context"><ShieldCheck size={13} /> SECURE SESSION <span>·</span> {activeModule.toUpperCase()}</div>
