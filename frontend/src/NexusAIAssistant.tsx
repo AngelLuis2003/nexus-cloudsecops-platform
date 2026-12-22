@@ -185,7 +185,9 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     }
 
     window.speechSynthesis.cancel();
-    const speechText = toSpeechText(content);\n    if (!speechText) return;\n    const utterance = new SpeechSynthesisUtterance(speechText);
+    const speechText = toSpeechText(content);
+    if (!speechText) return;
+    const utterance = new SpeechSynthesisUtterance(speechText);
     const language = detectSpeechLanguage(content);
     const voice = selectSpeechVoice(language, window.speechSynthesis.getVoices());
     utterance.lang = voice?.lang || (language === "en" ? "en-US" : "es-ES");
@@ -348,7 +350,11 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
               <div key={index} className={`nexus-ai-message ${message.role}`}>
                 {message.role === "assistant" && <span className="nexus-ai-message-avatar"><Bot size={14} /></span>}
                 <div className="nexus-ai-message-content">
-                  {message.role === "assistant" ? (\n                    <div className="nexus-ai-rendered-message">{renderAssistantMessage(message.content)}</div>\n                  ) : (\n                    <p>{message.content}</p>\n                  )}
+                  {message.role === "assistant" ? (
+                    <div className="nexus-ai-rendered-message">{renderAssistantMessage(message.content)}</div>
+                  ) : (
+                    <p>{message.content}</p>
+                  )}
                   {message.role === "assistant" && speechSupported && (
                     <div className="nexus-ai-speech-controls" aria-label="Voice playback controls">
                       <button type="button" onClick={() => speakMessage(index, message.content)} aria-label={speakingMessageIndex === index ? (speechPaused ? "Resume response" : "Pause response") : "Listen to response"} title={speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}>
