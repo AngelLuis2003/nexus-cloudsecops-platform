@@ -93,6 +93,9 @@ function toSpeechText(markdown: string): string {
     .replace(/`([^`]+)`/g, "$1")
     .replace(/<[^>]+>/g, "")
     .replace(/\|/g, " ")
+    // Directional arrows are visual separators, not words to be spoken.
+    .replace(/(?:<->|<=>|->|=>|<-|<=|→|←|↔|↗|↘|↙|↖|⇒|⇐|⇔|➜|➝|➞|➤|➡|⬅|⟶|⟵)/g, " ")
+    .replace(/[\u2190-\u21FF\u27F0-\u27FF\u2900-\u297F\u2B00-\u2BFF]/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -106,8 +109,8 @@ function getApiErrorMessage(payload: unknown): string {
   return "The assistant could not process your request. Please try again.";
 }
 
-const SPANISH_SPEECH_WORDS = new Set(["el", "la", "los", "las", "un", "una", "que", "de", "del", "en", "con", "por", "para", "como", "qué", "cómo", "es", "son", "está", "están", "puede", "pueden", "debes", "debe", "también", "seguridad", "amenaza", "activo", "vulnerabilidad", "riesgo", "incidente", "respuesta"]);
-const ENGLISH_SPEECH_WORDS = new Set(["the", "a", "an", "and", "or", "but", "to", "of", "in", "on", "for", "with", "is", "are", "was", "were", "this", "that", "you", "your", "can", "should", "what", "how", "security", "threat", "asset", "vulnerability", "risk", "incident", "response"]);
+const SPANISH_SPEECH_WORDS = new Set(["el", "la", "los", "las", "un", "una", "que", "de", "del", "en", "con", "por", "para", "como", "qué", "cómo", "es", "son", "está", "están", "puede", "pueden", "debes", "debe", "también", "seguridad", "amenaza", "activo", "vulnerabilidad", "riesgo", "incidente", "respuesta", "resumen", "pasos", "importante", "conclusión", "recomendaciones", "nota", "advertencia"]);
+const ENGLISH_SPEECH_WORDS = new Set(["the", "a", "an", "and", "or", "but", "to", "of", "in", "on", "for", "with", "is", "are", "was", "were", "this", "that", "you", "your", "can", "should", "what", "how", "security", "threat", "asset", "vulnerability", "risk", "incident", "response", "overview", "summary", "key", "takeaways", "steps", "important", "conclusion", "recommendations", "note", "warning", "next", "actions", "results", "requirements", "benefits", "limitations"]);
 
 function detectSpeechLanguage(text: string): "en" | "es" {
   const words = text.toLowerCase().match(/[a-záéíóúüñ]+/g) || [];
@@ -146,6 +149,8 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const speechQueueRef = useRef<string[]>([]);
+  const speechQueueIndexRef = useRef(0);
   const [speakingMessageIndex, setSpeakingMessageIndex] = useState<number | null>(null);
   const [speechPaused, setSpeechPaused] = useState(false);
   const [listening, setListening] = useState(false);
@@ -164,7 +169,39 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     if (open) inputRef.current?.focus();
   }, [loading, open]);
 
+  function playNextSpeechChunk() {
+    const chunk = speechQueueRef.current[speechQueueIndexRef.current];
+    if (!chunk) {
+      speechUtteranceRef.current = null;
+      speechQueueRef.current = [];
+      speechQueueIndexRef.current = 0;
+      setSpeakingMessageIndex(null);
+      setSpeechPaused(false);
+      return;
+    }
+
+    const language = detectSpeechLanguage(chunk);
+    const voice = selectSpeechVoice(language, window.speechSynthesis.getVoices());
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    utterance.lang = voice?.lang || (language === "en" ? "en-US" : "es-ES");
+    if (voice) utterance.voice = voice;
+    utterance.onend = () => {
+      if (speechUtteranceRef.current !== utterance) return;
+      speechQueueIndexRef.current += 1;
+      playNextSpeechChunk();
+    };
+    utterance.onerror = () => {
+      if (speechUtteranceRef.current !== utterance) return;
+      speechQueueIndexRef.current += 1;
+      playNextSpeechChunk();
+    };
+    speechUtteranceRef.current = utterance;
+    window.speechSynthesis.speak(utterance);
+  }
+
   function stopSpeech() {
+    speechQueueRef.current = [];
+    speechQueueIndexRef.current = 0;
     if (speechSupported) window.speechSynthesis.cancel();
     speechUtteranceRef.current = null;
     setSpeakingMessageIndex(null);
@@ -185,29 +222,15 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     }
 
     window.speechSynthesis.cancel();
+    speechUtteranceRef.current = null;
     const speechText = toSpeechText(content);
     if (!speechText) return;
-    const utterance = new SpeechSynthesisUtterance(speechText);
-    const language = detectSpeechLanguage(content);
-    const voice = selectSpeechVoice(language, window.speechSynthesis.getVoices());
-    utterance.lang = voice?.lang || (language === "en" ? "en-US" : "es-ES");
-    if (voice) utterance.voice = voice;
-    utterance.onend = () => {
-      if (speechUtteranceRef.current !== utterance) return;
-      speechUtteranceRef.current = null;
-      setSpeakingMessageIndex(null);
-      setSpeechPaused(false);
-    };
-    utterance.onerror = () => {
-      if (speechUtteranceRef.current !== utterance) return;
-      speechUtteranceRef.current = null;
-      setSpeakingMessageIndex(null);
-      setSpeechPaused(false);
-    };
-    speechUtteranceRef.current = utterance;
+    // Separate lines so English headings can use an English voice inside Spanish replies.
+    speechQueueRef.current = speechText.split(/\n+/).map(line => line.trim()).filter(Boolean);
+    speechQueueIndexRef.current = 0;
     setSpeakingMessageIndex(index);
     setSpeechPaused(false);
-    window.speechSynthesis.speak(utterance);
+    playNextSpeechChunk();
   }
 
   function stopListening() {
