@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Bot, ChevronDown, MessageCircle, Send, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Bot, ChevronDown, Send, ShieldCheck, Sparkles, X } from "lucide-react";
 import { apiFetch } from "./api";
 import "./NexusAIAssistant.css";
 
@@ -103,9 +103,22 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
         </section>
       )}
       <button type="button" className={`nexus-ai-launcher ${open ? "active" : ""}`} onClick={() => setOpen(value => !value)} aria-label={open ? "Hide NEXUS AI Assistant" : "Open NEXUS AI Assistant"}>
-        {open ? <X size={22} /> : <MessageCircle size={22} />}
+        {open ? (
+          <X size={22} />
+        ) : (
+          <span className="nexus-ai-robot" aria-hidden="true">
+            <span className="nexus-ai-robot-antenna" />
+            <span className="nexus-ai-robot-ear left" />
+            <span className="nexus-ai-robot-ear right" />
+            <span className="nexus-ai-robot-face">
+              <span className="nexus-ai-robot-eyes"><i /><i /></span>
+              <span className="nexus-ai-robot-smile" />
+            </span>
+          </span>
+        )}
         {!open && <span className="nexus-ai-launcher-pulse" />}
       </button>
+      {!open && <span className="nexus-ai-robot-shadow" aria-hidden="true" />}
     </div>
   );
 }
