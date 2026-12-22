@@ -25,6 +25,7 @@ from app.routers.risk_correlation import router as risk_correlation_router
 from app.routers.risk_management import router as risk_management_router
 from app.routers.users import router as users_router
 from app.routers.observability import observe_request, router as operations_router
+from app.routers.ai_assistant import router as ai_assistant_router
 
 
 @asynccontextmanager
@@ -99,6 +100,7 @@ app.include_router(risk_correlation_router)
 app.include_router(risk_management_router)
 app.include_router(users_router)
 app.include_router(operations_router)
+app.include_router(ai_assistant_router)
 
 
 class HealthResponse(BaseModel):

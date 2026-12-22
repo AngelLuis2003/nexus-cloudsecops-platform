@@ -3,6 +3,7 @@ import { apiFetch } from "./api";
 import UserManagement from "./UserManagement";
 import OperationalMetrics from "./OperationalMetrics";
 import SecurityPostureOverview from "./SecurityPostureOverview";
+import NexusAIAssistant from "./NexusAIAssistant";
 import {
   Activity, AlertOctagon, ArrowUpRight, Bell, Boxes, CheckCircle2,
   ChevronDown, Cloud, Command, FileCheck2, Gauge, LayoutDashboard,
@@ -1045,6 +1046,7 @@ function App({ currentUserRole }: { currentUserRole: string }) {
               </section>
             </div>
           )}
+          <NexusAIAssistant activeModule={active} />
           <footer><span>© 2026 NEXUS SECURITY SYSTEMS <b>·</b> PLATFORM v0.1.0</span><span className="api-indicator"><i className={apiState === "Connected" ? "online" : ""}/>{apiState === "Connected" ? "API CONNECTED" : apiState.toUpperCase()}</span><span>BUILT FOR DEFENSE <LockKeyhole size={12}/></span></footer>
         </div>
       </main>
