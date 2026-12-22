@@ -160,7 +160,7 @@ async def chat(
             detail="NEXUS AI Assistant usage limit reached. Please wait one minute and try again.",
         )
 
-    sections = retrieve_knowledge(message)
+    sections = retrieve_knowledge(message, module=payload.module)
     answer = await _model_answer(payload.model_copy(update={"message": message}), sections)
     if answer:
         return ChatResponse(
