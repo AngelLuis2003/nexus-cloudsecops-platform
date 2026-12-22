@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FormEvent } from "react";
-import { Bot, ChevronDown, Send, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Bot, ChevronDown, Pause, Play, Send, ShieldCheck, Sparkles, Square, Volume2, X } from "lucide-react";
 import { apiFetch } from "./api";
 import "./NexusAIAssistant.css";
 
@@ -48,6 +48,10 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
   const [mode, setMode] = useState<"ai" | "knowledge" | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const [speakingMessageIndex, setSpeakingMessageIndex] = useState<number | null>(null);
+  const [speechPaused, setSpeechPaused] = useState(false);
+  const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -57,6 +61,57 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [loading, open]);
+
+  function stopSpeech() {
+    if (speechSupported) window.speechSynthesis.cancel();
+    speechUtteranceRef.current = null;
+    setSpeakingMessageIndex(null);
+    setSpeechPaused(false);
+  }
+
+  function speakMessage(index: number, content: string) {
+    if (!speechSupported) return;
+    if (speakingMessageIndex === index && speechPaused) {
+      window.speechSynthesis.resume();
+      setSpeechPaused(false);
+      return;
+    }
+    if (speakingMessageIndex === index && window.speechSynthesis.speaking) {
+      window.speechSynthesis.pause();
+      setSpeechPaused(true);
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(content);
+    const spanishVoice = window.speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase().startsWith("es-do"))
+      || window.speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase().startsWith("es"));
+    utterance.lang = spanishVoice?.lang || "es-ES";
+    if (spanishVoice) utterance.voice = spanishVoice;
+    utterance.onend = () => {
+      if (speechUtteranceRef.current !== utterance) return;
+      speechUtteranceRef.current = null;
+      setSpeakingMessageIndex(null);
+      setSpeechPaused(false);
+    };
+    utterance.onerror = () => {
+      if (speechUtteranceRef.current !== utterance) return;
+      speechUtteranceRef.current = null;
+      setSpeakingMessageIndex(null);
+      setSpeechPaused(false);
+    };
+    speechUtteranceRef.current = utterance;
+    setSpeakingMessageIndex(index);
+    setSpeechPaused(false);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  useEffect(() => {
+    if (!open) stopSpeech();
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+  }, [open]);
 
   async function sendMessage(event?: FormEvent, suggested?: string) {
     event?.preventDefault();
@@ -129,7 +184,20 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
             {messages.map((message, index) => (
               <div key={index} className={`nexus-ai-message ${message.role}`}>
                 {message.role === "assistant" && <span className="nexus-ai-message-avatar"><Bot size={14} /></span>}
-                <p>{message.content}</p>
+                <div className="nexus-ai-message-content">
+                  <p>{message.content}</p>
+                  {message.role === "assistant" && speechSupported && (
+                    <div className="nexus-ai-speech-controls" aria-label="Voice playback controls">
+                      <button type="button" onClick={() => speakMessage(index, message.content)} aria-label={speakingMessageIndex === index ? (speechPaused ? "Resume response" : "Pause response") : "Listen to response"} title={speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}>
+                        {speakingMessageIndex === index ? (speechPaused ? <Play size={13} /> : <Pause size={13} />) : <Volume2 size={13} />}
+                        <span>{speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}</span>
+                      </button>
+                      {speakingMessageIndex === index && (
+                        <button type="button" onClick={stopSpeech} aria-label="Stop voice playback" title="Stop"><Square size={12} /><span>Stop</span></button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
             {loading && <div className="nexus-ai-typing"><span /><span /><span /> <small>Thinking...</small></div>}
@@ -140,7 +208,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
             <input ref={inputRef} value={input} onChange={event => setInput(event.target.value)} placeholder="Ask NEXUS anything..." aria-label="Message NEXUS AI Assistant" maxLength={2000} />
             <button type="submit" disabled={!input.trim() || loading} aria-label="Send message"><Send size={17} /></button>
           </form>
-          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
+          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Voice playback uses your browser and does not send audio to another service. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
         </section>
       )}
       <button type="button" className={`nexus-ai-launcher ${open ? "active" : ""}`} onClick={() => setOpen(value => !value)} aria-label={open ? "Hide NEXUS AI Assistant" : "Open NEXUS AI Assistant"}>
