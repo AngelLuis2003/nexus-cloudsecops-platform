@@ -55,7 +55,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     event?.preventDefault();
     const text = (suggested ?? input).trim();
     if (!text || loading) return;
-    const history = messages.slice(-12);
+    // The API validates every history item at 2,000 characters. Assistant replies can be longer, so keep the most recent tail of each item before sending it.\n    const history = messages.slice(-12).map(({ role, content }) => ({ role, content: content.slice(-2000) }));
     const nextMessages: ChatMessage[] = [...messages, { role: "user", content: text }];
     setMessages(nextMessages);
     setInput("");
