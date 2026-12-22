@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Bot, ChevronDown, Mic, MicOff, Pause, Play, Send, ShieldCheck, Sparkles, Square, Volume2, X } from "lucide-react";
 import { apiFetch } from "./api";
 import "./NexusAIAssistant.css";
@@ -43,8 +43,8 @@ function readableError(value: unknown): string | null {
   return readableError(detail.detail) || readableError(detail.error);
 }
 
-function renderInlineMarkdown(text: string): React.ReactNode {
-  const tokenPattern = /(\\*\\*[^*]+\\*\\*|__[^_]+__|`[^`]+`|\\*[^*]+\\*|_[^_]+_)/g;
+function renderInlineMarkdown(text: string): ReactNode {
+  const tokenPattern = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
   return text.split(tokenPattern).map((part, index) => {
     if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) {
       return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -59,18 +59,18 @@ function renderInlineMarkdown(text: string): React.ReactNode {
   });
 }
 
-function renderAssistantMessage(content: string): React.ReactNode {
-  return content.split(/\\r?\\n/).map((line, index) => {
+function renderAssistantMessage(content: string): ReactNode {
+  return content.split(/\r?\n/).map((line, index) => {
     const trimmed = line.trim();
     if (!trimmed) return <div key={index} className="nexus-ai-message-spacer" />;
-    const heading = trimmed.match(/^#{1,6}\\s+(.+)$/);
+    const heading = trimmed.match(/^#{1,6}\s+(.+)$/);
     if (heading) return <h4 key={index}>{renderInlineMarkdown(heading[1])}</h4>;
-    const bullet = trimmed.match(/^[-*+]\\s+(.+)$/);
+    const bullet = trimmed.match(/^[-*+]\s+(.+)$/);
     if (bullet) return <div key={index} className="nexus-ai-message-list-item"><span aria-hidden="true">•</span><span>{renderInlineMarkdown(bullet[1])}</span></div>;
-    const numbered = trimmed.match(/^\\d+[.)]\\s+(.+)$/);
-    if (numbered) return <div key={index} className="nexus-ai-message-list-item"><span>{trimmed.match(/^\\d+/)?.[0]}.</span><span>{renderInlineMarkdown(numbered[1])}</span></div>;
+    const numbered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+    if (numbered) return <div key={index} className="nexus-ai-message-list-item"><span>{trimmed.match(/^\d+/)?.[0]}.</span><span>{renderInlineMarkdown(numbered[1])}</span></div>;
     if (/^[-*_]{3,}$/.test(trimmed)) return <hr key={index} />;
-    const quote = trimmed.match(/^>\\s?(.+)$/);
+    const quote = trimmed.match(/^>\s?(.+)$/);
     if (quote) return <blockquote key={index}>{renderInlineMarkdown(quote[1])}</blockquote>;
     return <p key={index}>{renderInlineMarkdown(trimmed)}</p>;
   });
@@ -78,23 +78,23 @@ function renderAssistantMessage(content: string): React.ReactNode {
 
 function toSpeechText(markdown: string): string {
   return markdown
-    .replace(/```[\\w-]*\\n?/g, "")
-    .replace(/!\\[([^\\]]*)\\]\\([^)]*\\)/g, "$1")
-    .replace(/\\[([^\\]]+)\\]\\([^)]*\\)/g, "$1")
-    .replace(/^\\s{0,3}#{1,6}\\s+/gm, "")
-    .replace(/^\\s*>\\s?/gm, "")
-    .replace(/^\\s*[-*+]\\s+/gm, "")
-    .replace(/^\\s*\\d+[.)]\\s+/gm, "")
-    .replace(/^\\s*[-*_]{3,}\\s*$/gm, "")
-    .replace(/\\*\\*(.*?)\\*\\*/gs, "$1")
+    .replace(/```[\w-]*\n?/g, "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*\d+[.)]\s+/gm, "")
+    .replace(/^\s*[-*_]{3,}\s*$/gm, "")
+    .replace(/\*\*(.*?)\*\*/gs, "$1")
     .replace(/__(.*?)__/gs, "$1")
-    .replace(/\\*(.*?)\\*/gs, "$1")
+    .replace(/\*(.*?)\*/gs, "$1")
     .replace(/_(.*?)_/gs, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/<[^>]+>/g, "")
-    .replace(/\\|/g, " ")
-    .replace(/[ \\t]+/g, " ")
-    .replace(/\\n{3,}/g, "\\n\\n")
+    .replace(/\|/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
