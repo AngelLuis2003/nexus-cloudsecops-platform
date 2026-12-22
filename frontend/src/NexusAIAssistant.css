@@ -52,7 +52,7 @@
 .nexus-ai-panel {
   position: fixed !important;
   right: max(22px, env(safe-area-inset-right)) !important;
-  bottom: max(100px, calc(env(safe-area-inset-bottom) + 88px)) !important;
+  bottom: max(0px, env(safe-area-inset-bottom)) !important;
   top: auto !important;
   width: min(380px, calc(100vw - 32px)) !important;
   height: min(560px, calc(100dvh - 124px)) !important;
@@ -60,7 +60,7 @@
 }
 @media (max-height: 560px) {
   .nexus-ai-panel {
-    bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px)) !important;
+    bottom: max(0px, env(safe-area-inset-bottom)) !important;
     height: calc(100dvh - 96px) !important;
     max-height: calc(100dvh - 96px) !important;
   }
