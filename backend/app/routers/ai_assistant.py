@@ -2,6 +2,7 @@ import os
 import threading
 import time
 from collections import defaultdict, deque
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -34,6 +35,33 @@ class ChatResponse(BaseModel):
     answer: str
     mode: str
     sources: list[str]
+
+
+def _validated_provider_url() -> str | None:
+    """Allow HTTPS endpoints only when their host is explicitly trusted."""
+    raw_url = os.getenv("NEXUS_AI_BASE_URL", "https://api.openai.com/v1").strip()
+    try:
+        parsed = urlsplit(raw_url)
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        allowed_hosts = {
+            host.strip().lower().rstrip(".")
+            for host in os.getenv("NEXUS_AI_ALLOWED_HOSTS", "api.openai.com").split(",")
+            if host.strip()
+        }
+        if (
+            parsed.scheme != "https"
+            or not hostname
+            or hostname not in allowed_hosts
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or parsed.port not in (None, 443)
+        ):
+            return None
+        return raw_url.rstrip("/")
+    except ValueError:
+        return None
 
 
 def _allow_request(user_id: str) -> bool:
@@ -71,7 +99,10 @@ async def _model_answer(payload: ChatRequest, sections: list[dict]) -> str | Non
     if not api_key or not model:
         return None
 
-    base_url = os.getenv("NEXUS_AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    base_url = _validated_provider_url()
+    if not base_url:
+        return None
+
     context = "\n\n".join(
         f"[{section['title']}] {section['content']}" for section in sections
     )
