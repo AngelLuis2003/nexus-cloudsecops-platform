@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Bot, ChevronDown, Mic, MicOff, Pause, Play, Send, ShieldCheck, Sparkles, Square, Volume2, X } from "lucide-react";
 import { apiFetch } from "./api";
 import "./NexusAIAssistant.css";
@@ -41,6 +41,61 @@ function readableError(value: unknown): string | null {
     : "";
   if (message) return location ? `${location}: ${message}` : message;
   return readableError(detail.detail) || readableError(detail.error);
+}
+
+function renderInlineMarkdown(text: string): ReactNode {
+  const tokenPattern = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+  return text.split(tokenPattern).map((part, index) => {
+    if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    }
+    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) {
+      return <em key={index}>{part.slice(1, -1)}</em>;
+    }
+    return part;
+  });
+}
+
+function renderAssistantMessage(content: string): ReactNode {
+  return content.split(/\r?\n/).map((line, index) => {
+    const trimmed = line.trim();
+    if (!trimmed) return <div key={index} className="nexus-ai-message-spacer" />;
+    const heading = trimmed.match(/^#{1,6}\s+(.+)$/);
+    if (heading) return <h4 key={index}>{renderInlineMarkdown(heading[1])}</h4>;
+    const bullet = trimmed.match(/^[-*+]\s+(.+)$/);
+    if (bullet) return <div key={index} className="nexus-ai-message-list-item"><span aria-hidden="true">•</span><span>{renderInlineMarkdown(bullet[1])}</span></div>;
+    const numbered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+    if (numbered) return <div key={index} className="nexus-ai-message-list-item"><span>{trimmed.match(/^\d+/)?.[0]}.</span><span>{renderInlineMarkdown(numbered[1])}</span></div>;
+    if (/^[-*_]{3,}$/.test(trimmed)) return <hr key={index} />;
+    const quote = trimmed.match(/^>\s?(.+)$/);
+    if (quote) return <blockquote key={index}>{renderInlineMarkdown(quote[1])}</blockquote>;
+    return <p key={index}>{renderInlineMarkdown(trimmed)}</p>;
+  });
+}
+
+function toSpeechText(markdown: string): string {
+  return markdown
+    .replace(/```[\w-]*\n?/g, "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*\d+[.)]\s+/gm, "")
+    .replace(/^\s*[-*_]{3,}\s*$/gm, "")
+    .replace(/\*\*(.*?)\*\*/gs, "$1")
+    .replace(/__(.*?)__/gs, "$1")
+    .replace(/\*(.*?)\*/gs, "$1")
+    .replace(/_(.*?)_/gs, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\|/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 function getApiErrorMessage(payload: unknown): string {
@@ -130,7 +185,9 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     }
 
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(content);
+    const speechText = toSpeechText(content);
+    if (!speechText) return;
+    const utterance = new SpeechSynthesisUtterance(speechText);
     const language = detectSpeechLanguage(content);
     const voice = selectSpeechVoice(language, window.speechSynthesis.getVoices());
     utterance.lang = voice?.lang || (language === "en" ? "en-US" : "es-ES");
@@ -293,7 +350,11 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
               <div key={index} className={`nexus-ai-message ${message.role}`}>
                 {message.role === "assistant" && <span className="nexus-ai-message-avatar"><Bot size={14} /></span>}
                 <div className="nexus-ai-message-content">
-                  <p>{message.content}</p>
+                  {message.role === "assistant" ? (
+                    <div className="nexus-ai-rendered-message">{renderAssistantMessage(message.content)}</div>
+                  ) : (
+                    <p>{message.content}</p>
+                  )}
                   {message.role === "assistant" && speechSupported && (
                     <div className="nexus-ai-speech-controls" aria-label="Voice playback controls">
                       <button type="button" onClick={() => speakMessage(index, message.content)} aria-label={speakingMessageIndex === index ? (speechPaused ? "Resume response" : "Pause response") : "Listen to response"} title={speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}>
