@@ -119,3 +119,17 @@
     transform: translate(20px, -2px);
   }
 }
+
+
+/* Render assistant markdown as readable content instead of exposing syntax markers. */
+.nexus-ai-rendered-message{display:flex;flex-direction:column;align-items:stretch;gap:5px;max-width:100%;color:#c5d9e7;font-size:11px;line-height:1.65;overflow-wrap:anywhere}
+.nexus-ai-rendered-message p{max-width:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font-size:inherit;line-height:inherit;white-space:pre-wrap}
+.nexus-ai-rendered-message h4{margin:5px 0 1px;color:#e8f6ff;font-size:12px;font-weight:700;line-height:1.45}
+.nexus-ai-rendered-message strong{color:#e8f6ff;font-weight:700}
+.nexus-ai-rendered-message em{font-style:italic}
+.nexus-ai-rendered-message code{padding:1px 4px;border:1px solid rgba(85,151,190,.2);border-radius:4px;background:#071522;color:#8bd8ff;font-family:'DM Mono',monospace;font-size:.95em}
+.nexus-ai-message-list-item{display:flex;align-items:flex-start;gap:7px;padding-left:3px}
+.nexus-ai-message-list-item>span:first-child{flex:0 0 auto;color:#63c7f3}
+.nexus-ai-rendered-message blockquote{margin:3px 0;padding:4px 8px;border-left:2px solid #269bd4;background:rgba(18,57,79,.35);color:#a9c7d9}
+.nexus-ai-rendered-message hr{width:100%;margin:4px 0;border:0;border-top:1px solid rgba(91,146,179,.2)}
+.nexus-ai-message-spacer{height:3px}
