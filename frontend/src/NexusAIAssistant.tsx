@@ -53,6 +53,11 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, loading, open]);
 
+  // Keep the composer ready for the next message, including while a reply is loading.
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [loading, open]);
+
   async function sendMessage(event?: FormEvent, suggested?: string) {
     event?.preventDefault();
     const text = (suggested ?? input).trim();
@@ -132,7 +137,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
           </div>
 
           <form className="nexus-ai-composer" onSubmit={event => void sendMessage(event)}>
-            <input ref={inputRef} value={input} onChange={event => setInput(event.target.value)} placeholder="Ask NEXUS anything..." aria-label="Message NEXUS AI Assistant" maxLength={2000} disabled={loading} />
+            <input ref={inputRef} value={input} onChange={event => setInput(event.target.value)} placeholder="Ask NEXUS anything..." aria-label="Message NEXUS AI Assistant" maxLength={2000} />
             <button type="submit" disabled={!input.trim() || loading} aria-label="Send message"><Send size={17} /></button>
           </form>
           <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
