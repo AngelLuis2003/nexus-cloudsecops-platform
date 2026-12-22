@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { FormEvent } from "react";
 import { Bot, ChevronDown, Send, ShieldCheck, Sparkles, X } from "lucide-react";
 import { apiFetch } from "./api";
