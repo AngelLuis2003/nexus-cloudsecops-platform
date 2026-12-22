@@ -39,3 +39,42 @@
 @keyframes nexus-ai-shadow-pulse{0%,100%{transform:scaleX(.88);opacity:.45}50%{transform:scaleX(1.08);opacity:.7}}
 @keyframes nexus-ai-launcher-glow{0%,100%{box-shadow:0 9px 28px rgba(0,145,220,.3),inset 0 1px 0 rgba(255,255,255,.28)}50%{box-shadow:0 11px 34px rgba(0,174,245,.42),inset 0 1px 0 rgba(255,255,255,.35)}}
 @media(prefers-reduced-motion:reduce){.nexus-ai-launcher,.nexus-ai-robot,.nexus-ai-robot-shadow{animation:none}}
+
+
+/* Keep the assistant attached to the viewport, independent of app-shell transforms/overflow. */
+.nexus-ai-root {
+  position: fixed !important;
+  right: max(22px, env(safe-area-inset-right)) !important;
+  bottom: max(22px, env(safe-area-inset-bottom)) !important;
+  z-index: 2147483000 !important;
+  isolation: isolate;
+}
+.nexus-ai-panel {
+  position: fixed !important;
+  right: max(22px, env(safe-area-inset-right)) !important;
+  bottom: max(100px, calc(env(safe-area-inset-bottom) + 88px)) !important;
+  top: auto !important;
+  width: min(380px, calc(100vw - 32px)) !important;
+  height: min(560px, calc(100dvh - 124px)) !important;
+  max-height: calc(100dvh - 124px) !important;
+}
+@media (max-height: 560px) {
+  .nexus-ai-panel {
+    bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px)) !important;
+    height: calc(100dvh - 96px) !important;
+    max-height: calc(100dvh - 96px) !important;
+  }
+}
+@media (max-width: 600px) {
+  .nexus-ai-root {
+    right: max(14px, env(safe-area-inset-right)) !important;
+    bottom: max(14px, env(safe-area-inset-bottom)) !important;
+  }
+  .nexus-ai-panel {
+    right: max(12px, env(safe-area-inset-right)) !important;
+    bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px)) !important;
+    width: calc(100vw - 24px) !important;
+    height: calc(100dvh - 104px) !important;
+    max-height: calc(100dvh - 104px) !important;
+  }
+}
