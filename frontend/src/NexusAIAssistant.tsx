@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { Bot, ChevronDown, MessageCircle, Send, ShieldCheck, Sparkles, X } from "lucide-react";
 import { apiFetch } from "./api";
 import "./NexusAIAssistant.css";
@@ -98,7 +99,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
             <input value={input} onChange={event => setInput(event.target.value)} placeholder="Ask NEXUS anything..." aria-label="Message NEXUS AI Assistant" maxLength={2000} disabled={loading} />
             <button type="submit" disabled={!input.trim() || loading} aria-label="Send message"><Send size={17} /></button>
           </form>
-          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live platform data is not connected yet.</div>
+          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
         </section>
       )}
       <button type="button" className={`nexus-ai-launcher ${open ? "active" : ""}`} onClick={() => setOpen(value => !value)} aria-label={open ? "Hide NEXUS AI Assistant" : "Open NEXUS AI Assistant"}>
