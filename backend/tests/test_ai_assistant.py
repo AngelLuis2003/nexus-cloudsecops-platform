@@ -180,3 +180,35 @@ def test_multilingual_speech_requires_authentication():
         assert response.status_code == 401
     finally:
         app.dependency_overrides.clear()
+
+
+
+def test_elevenlabs_error_details_are_extracted_and_secrets_redacted():
+    import httpx
+
+    from app.routers.ai_assistant import _extract_elevenlabs_error
+
+    secret = "xi_test_secret_value"
+    response = httpx.Response(
+        402,
+        json={"detail": {"status": "payment_required", "message": f"Insufficient credits for {secret}"}},
+    )
+    code, message = _extract_elevenlabs_error(response, secret)
+
+    assert code == "payment_required"
+    assert message == "Insufficient credits for [REDACTED]"
+    assert secret not in message
+
+
+def test_elevenlabs_error_details_handle_unstructured_and_oversized_messages():
+    import httpx
+
+    from app.routers.ai_assistant import _extract_elevenlabs_error
+
+    response = httpx.Response(500, json={"detail": "Provider temporarily unavailable"})
+    assert _extract_elevenlabs_error(response, "") == (None, "Provider temporarily unavailable")
+
+    long_response = httpx.Response(500, json={"detail": "x" * 600})
+    _, message = _extract_elevenlabs_error(long_response, "")
+    assert message is not None
+    assert len(message) == 400
