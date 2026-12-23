@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+import re
 import threading
 import time
 from collections import defaultdict, deque
@@ -14,6 +16,7 @@ from app.security import get_current_user
 from app.ai_knowledge import retrieve_knowledge
 
 router = APIRouter(prefix="/api/v1/ai-assistant", tags=["NEXUS AI Assistant"])
+logger = logging.getLogger(__name__)
 
 _MAX_HISTORY = 12
 _MAX_REQUESTS_PER_MINUTE = 20
@@ -241,6 +244,37 @@ async def chat(
 
 
 
+def _extract_elevenlabs_error(response: httpx.Response, api_key: str) -> tuple[str | None, str | None]:
+    """Extract bounded, redacted provider diagnostics without logging credentials or raw payloads."""
+    code = None
+    message = None
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+
+    if isinstance(payload, dict):
+        error = payload.get("detail", payload.get("error", payload))
+        if isinstance(error, dict):
+            code = error.get("status") or error.get("code") or error.get("type")
+            message = error.get("message") or error.get("detail")
+        elif isinstance(error, str):
+            message = error
+
+    def sanitize(value) -> str | None:
+        if value is None:
+            return None
+        result = str(value)
+        if api_key:
+            result = result.replace(api_key, "[REDACTED]")
+        result = re.sub(r"(?i)(xi-api-key\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", result)
+        result = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~-]+", r"\1[REDACTED]", result)
+        result = re.sub(r"[\r\n\t]+", " ", result)
+        return result[:400]
+
+    return sanitize(code), sanitize(message)
+
+
 @router.post("/speech")
 async def generate_speech(
     payload: SpeechRequest,
@@ -295,17 +329,37 @@ async def generate_speech(
             )
             response.raise_for_status()
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code in {401, 403}:
-            detail = "The multilingual voice provider rejected its API credentials."
-        elif exc.response.status_code == 429:
-            detail = "The multilingual voice provider usage limit has been reached."
+        provider_status = exc.response.status_code
+        provider_code, provider_message = _extract_elevenlabs_error(exc.response, api_key)
+        logger.warning(
+            "NEXUS multilingual speech provider failure status=%s code=%s message=%s",
+            provider_status,
+            provider_code or "unknown",
+            provider_message or "No provider message supplied",
+        )
+        if provider_status == 401:
+            detail = "ElevenLabs rejected the API key. Check the key and its Text to Speech access."
+        elif provider_status == 402:
+            detail = "The ElevenLabs account has insufficient credits or has reached its plan allowance."
+        elif provider_status == 403:
+            detail = "ElevenLabs denied access to this voice or endpoint. Check voice access and API key permissions."
+        elif provider_status == 404:
+            detail = "ElevenLabs could not find the configured voice. Check NEXUS_TTS_VOICE_ID."
+        elif provider_status == 422:
+            detail = "ElevenLabs rejected the speech request. Check the voice and multilingual model compatibility."
+        elif provider_status == 429:
+            detail = "The ElevenLabs rate or usage limit has been reached. Try again later or check account usage."
         else:
-            detail = "The multilingual voice provider could not generate audio."
+            detail = "ElevenLabs could not generate audio. The provider error was recorded in the API logs."
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=detail,
         ) from exc
     except httpx.HTTPError as exc:
+        logger.warning(
+            "NEXUS multilingual speech transport failure error_type=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The multilingual voice provider is temporarily unavailable.",
