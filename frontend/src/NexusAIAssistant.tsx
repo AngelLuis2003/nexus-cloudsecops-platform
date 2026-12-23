@@ -109,30 +109,6 @@ function getApiErrorMessage(payload: unknown): string {
   return "The assistant could not process your request. Please try again.";
 }
 
-const SPANISH_SPEECH_WORDS = new Set(["el", "la", "los", "las", "un", "una", "que", "de", "del", "en", "con", "por", "para", "como", "qué", "cómo", "es", "son", "está", "están", "puede", "pueden", "debes", "debe", "también", "seguridad", "amenaza", "activo", "vulnerabilidad", "riesgo", "incidente", "respuesta", "resumen", "pasos", "importante", "conclusión", "recomendaciones", "nota", "advertencia"]);
-const ENGLISH_SPEECH_WORDS = new Set(["the", "a", "an", "and", "or", "but", "to", "of", "in", "on", "for", "with", "is", "are", "was", "were", "this", "that", "you", "your", "can", "should", "what", "how", "security", "threat", "asset", "vulnerability", "risk", "incident", "response", "overview", "summary", "key", "takeaways", "steps", "important", "conclusion", "recommendations", "note", "warning", "next", "actions", "results", "requirements", "benefits", "limitations"]);
-
-function detectSpeechLanguage(text: string): "en" | "es" {
-  const words = text.toLowerCase().match(/[a-záéíóúüñ]+/g) || [];
-  let spanishScore = 0;
-  let englishScore = 0;
-  for (const word of words) {
-    if (SPANISH_SPEECH_WORDS.has(word)) spanishScore += 1;
-    if (ENGLISH_SPEECH_WORDS.has(word)) englishScore += 1;
-  }
-  if (/[áéíóúüñ¿¡]/i.test(text)) spanishScore += 2;
-  return spanishScore > englishScore ? "es" : "en";
-}
-
-function selectSpeechVoice(language: "en" | "es", voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
-  const preferred = language === "en" ? ["en-us", "en-gb", "en"] : ["es-do", "es-mx", "es-es", "es"];
-  for (const locale of preferred) {
-    const voice = voices.find(item => item.lang.toLowerCase() === locale);
-    if (voice) return voice;
-  }
-  return voices.find(item => item.lang.toLowerCase().startsWith(language));
-}
-
 const suggestions = [
   "What does a critical vulnerability mean?",
   "How do I investigate a threat detection?",
@@ -148,14 +124,13 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
   const [mode, setMode] = useState<"ai" | "knowledge" | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const speechQueueRef = useRef<string[]>([]);
-  const speechQueueIndexRef = useRef(0);
+  const speechAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechObjectUrlRef = useRef<string | null>(null);
   const [speakingMessageIndex, setSpeakingMessageIndex] = useState<number | null>(null);
   const [speechPaused, setSpeechPaused] = useState(false);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+  const speechSupported = typeof window !== "undefined" && typeof Audio !== "undefined";
   const microphoneSupported = typeof window !== "undefined" && Boolean(
     (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition,
   );
@@ -169,68 +144,80 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     if (open) inputRef.current?.focus();
   }, [loading, open]);
 
-  function playNextSpeechChunk() {
-    const chunk = speechQueueRef.current[speechQueueIndexRef.current];
-    if (!chunk) {
-      speechUtteranceRef.current = null;
-      speechQueueRef.current = [];
-      speechQueueIndexRef.current = 0;
-      setSpeakingMessageIndex(null);
-      setSpeechPaused(false);
-      return;
-    }
-
-    const language = detectSpeechLanguage(chunk);
-    const voice = selectSpeechVoice(language, window.speechSynthesis.getVoices());
-    const utterance = new SpeechSynthesisUtterance(chunk);
-    utterance.lang = voice?.lang || (language === "en" ? "en-US" : "es-ES");
-    if (voice) utterance.voice = voice;
-    utterance.onend = () => {
-      if (speechUtteranceRef.current !== utterance) return;
-      speechQueueIndexRef.current += 1;
-      playNextSpeechChunk();
-    };
-    utterance.onerror = () => {
-      if (speechUtteranceRef.current !== utterance) return;
-      speechQueueIndexRef.current += 1;
-      playNextSpeechChunk();
-    };
-    speechUtteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
-  }
-
   function stopSpeech() {
-    speechQueueRef.current = [];
-    speechQueueIndexRef.current = 0;
-    if (speechSupported) window.speechSynthesis.cancel();
-    speechUtteranceRef.current = null;
+    const audio = speechAudioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.src = "";
+    }
+    speechAudioRef.current = null;
+    if (speechObjectUrlRef.current) URL.revokeObjectURL(speechObjectUrlRef.current);
+    speechObjectUrlRef.current = null;
     setSpeakingMessageIndex(null);
     setSpeechPaused(false);
   }
 
-  function speakMessage(index: number, content: string) {
-    if (!speechSupported) return;
+  async function speakMessage(index: number, content: string) {
     if (speakingMessageIndex === index && speechPaused) {
-      window.speechSynthesis.resume();
-      setSpeechPaused(false);
+      const audio = speechAudioRef.current;
+      if (audio) {
+        try {
+          await audio.play();
+          setSpeechPaused(false);
+        } catch {
+          setError("Audio playback could not resume. Please try again.");
+        }
+      }
       return;
     }
-    if (speakingMessageIndex === index && window.speechSynthesis.speaking) {
-      window.speechSynthesis.pause();
+    if (speakingMessageIndex === index && speechAudioRef.current && !speechAudioRef.current.paused) {
+      speechAudioRef.current.pause();
       setSpeechPaused(true);
       return;
     }
 
-    window.speechSynthesis.cancel();
-    speechUtteranceRef.current = null;
+    stopSpeech();
+    setError("");
     const speechText = toSpeechText(content);
     if (!speechText) return;
-    // Separate lines so English headings can use an English voice inside Spanish replies.
-    speechQueueRef.current = speechText.split(/\n+/).map(line => line.trim()).filter(Boolean);
-    speechQueueIndexRef.current = 0;
-    setSpeakingMessageIndex(index);
-    setSpeechPaused(false);
-    playNextSpeechChunk();
+
+    try {
+      const response = await apiFetch(
+        `${import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com"}/api/v1/ai-assistant/speech`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: speechText }),
+        },
+      );
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(getApiErrorMessage(payload));
+      }
+
+      const audioBlob = await response.blob();
+      if (!audioBlob.size) throw new Error("The voice provider returned an empty audio file.");
+      const objectUrl = URL.createObjectURL(audioBlob);
+      speechObjectUrlRef.current = objectUrl;
+      const audio = new Audio(objectUrl);
+      speechAudioRef.current = audio;
+      audio.onended = () => {
+        if (speechAudioRef.current !== audio) return;
+        stopSpeech();
+      };
+      audio.onerror = () => {
+        if (speechAudioRef.current !== audio) return;
+        stopSpeech();
+        setError("The generated voice audio could not be played in this browser.");
+      };
+      await audio.play();
+      setSpeakingMessageIndex(index);
+      setSpeechPaused(false);
+    } catch (cause) {
+      stopSpeech();
+      setError(cause instanceof Error ? cause.message : "Unable to generate multilingual voice audio.");
+    }
   }
 
   function stopListening() {
@@ -295,7 +282,11 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
       stopListening();
     }
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      const audio = speechAudioRef.current;
+      if (audio) audio.pause();
+      if (speechObjectUrlRef.current) URL.revokeObjectURL(speechObjectUrlRef.current);
+      speechAudioRef.current = null;
+      speechObjectUrlRef.current = null;
       recognitionRef.current?.stop();
       recognitionRef.current = null;
     };
