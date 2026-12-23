@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.database import User
@@ -51,6 +51,10 @@ class ChatResponse(BaseModel):
     answer: str
     mode: str
     sources: list[str]
+
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
 
 
 def _validated_provider_url() -> str | None:
@@ -233,4 +237,85 @@ async def chat(
         answer=_knowledge_answer(message, payload.module, sections),
         mode="knowledge",
         sources=[section["title"] for section in sections],
+    )
+
+
+
+@router.post("/speech")
+async def generate_speech(
+    payload: SpeechRequest,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Generate one continuous multilingual audio track using one ElevenLabs voice."""
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Speech text cannot be blank.",
+        )
+    if not _allow_request(str(current_user.id)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="NEXUS AI Assistant usage limit reached. Please wait one minute and try again.",
+        )
+
+    api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    voice_id = os.getenv("NEXUS_TTS_VOICE_ID", "").strip()
+    if not api_key or not voice_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Multilingual voice playback is not configured yet. Set ELEVENLABS_API_KEY and NEXUS_TTS_VOICE_ID in the API environment.",
+        )
+    if not all(character.isalnum() or character in "_-" for character in voice_id):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The configured multilingual voice ID is invalid.",
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
+            response = await client.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+                params={"output_format": "mp3_44100_128"},
+                headers={
+                    "xi-api-key": api_key,
+                    "Content-Type": "application/json",
+                    "Accept": "audio/mpeg",
+                },
+                json={
+                    "text": text,
+                    "model_id": "eleven_multilingual_v2",
+                    "voice_settings": {
+                        "stability": 0.55,
+                        "similarity_boost": 0.8,
+                        "style": 0.0,
+                        "use_speaker_boost": True,
+                    },
+                },
+            )
+            response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in {401, 403}:
+            detail = "The multilingual voice provider rejected its API credentials."
+        elif exc.response.status_code == 429:
+            detail = "The multilingual voice provider usage limit has been reached."
+        else:
+            detail = "The multilingual voice provider could not generate audio."
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=detail,
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The multilingual voice provider is temporarily unavailable.",
+        ) from exc
+
+    return Response(
+        content=response.content,
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
