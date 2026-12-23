@@ -143,3 +143,40 @@ def test_chat_request_normalizes_legacy_history_payload_shapes():
     assert ChatRequest(message="next", history={"messages": [message]}).history[0].content == "previous question"
     assert ChatRequest(message="next", history={"unexpected": "shape"}).history == []
     assert ChatRequest(message="next", history="not-json").history == []
+
+
+
+def test_multilingual_speech_requires_server_side_provider_configuration(monkeypatch):
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    monkeypatch.delenv("NEXUS_TTS_VOICE_ID", raising=False)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/ai-assistant/speech",
+            json={"text": "Hola, this is a multilingual voice test."},
+        )
+
+    assert response.status_code == 503
+    assert "not configured" in response.json()["detail"]
+
+
+def test_multilingual_speech_rejects_blank_text():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/ai-assistant/speech",
+            json={"text": "   "},
+        )
+
+    assert response.status_code == 422
+
+
+def test_multilingual_speech_requires_authentication():
+    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/v1/ai-assistant/speech",
+                json={"text": "Hello, hola."},
+            )
+        assert response.status_code == 401
+    finally:
+        app.dependency_overrides.clear()
