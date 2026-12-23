@@ -212,7 +212,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: speechText.slice(0, 4000) }),
+          body: JSON.stringify({ text: speechText.slice(0, 10000) }),
           signal: controller.signal,
         },
       );
@@ -397,7 +397,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
                         {speechLoadingMessageIndex === index ? <Volume2 size={13} /> : speakingMessageIndex === index ? (speechPaused ? <Play size={13} /> : <Pause size={13} />) : <Volume2 size={13} />}
                         <span>{speechLoadingMessageIndex === index ? "Generating..." : speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}</span>
                       </button>
-                      {speakingMessageIndex === index && (
+                      {(speakingMessageIndex === index || speechLoadingMessageIndex === index) && (
                         <button type="button" onClick={stopSpeech} aria-label="Stop voice playback" title="Stop"><Square size={12} /><span>Stop</span></button>
                       )}
                     </div>
