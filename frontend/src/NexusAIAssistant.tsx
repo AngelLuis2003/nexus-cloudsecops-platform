@@ -403,7 +403,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
             )}
             <button type="submit" disabled={!input.trim() || loading} aria-label="Send message"><Send size={17} /></button>
           </form>
-          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Voice input uses your browser's speech recognition and requires microphone permission. Voice replies are played through your browser. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
+          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Voice input uses your browser's speech recognition and requires microphone permission. Voice replies use one AI-generated multilingual voice (English and Spanish) and are played through your browser. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
         </section>
       )}
       <button type="button" className={`nexus-ai-launcher ${open ? "active" : ""}`} onClick={() => setOpen(value => !value)} aria-label={open ? "Hide NEXUS AI Assistant" : "Open NEXUS AI Assistant"}>
