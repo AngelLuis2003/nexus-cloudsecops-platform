@@ -148,14 +148,15 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
   const [mode, setMode] = useState<"ai" | "knowledge" | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const speechQueueRef = useRef<string[]>([]);
-  const speechQueueIndexRef = useRef(0);
+  const speechAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechAudioUrlRef = useRef<string | null>(null);
+  const speechAbortRef = useRef<AbortController | null>(null);
   const [speakingMessageIndex, setSpeakingMessageIndex] = useState<number | null>(null);
   const [speechPaused, setSpeechPaused] = useState(false);
+  const [speechLoadingMessageIndex, setSpeechLoadingMessageIndex] = useState<number | null>(null);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+  const speechSupported = typeof window !== "undefined" && typeof Audio !== "undefined";
   const microphoneSupported = typeof window !== "undefined" && Boolean(
     (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition,
   );
@@ -169,68 +170,78 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     if (open) inputRef.current?.focus();
   }, [loading, open]);
 
-  function playNextSpeechChunk() {
-    const chunk = speechQueueRef.current[speechQueueIndexRef.current];
-    if (!chunk) {
-      speechUtteranceRef.current = null;
-      speechQueueRef.current = [];
-      speechQueueIndexRef.current = 0;
-      setSpeakingMessageIndex(null);
-      setSpeechPaused(false);
-      return;
-    }
-
-    const language = detectSpeechLanguage(chunk);
-    const voice = selectSpeechVoice(language, window.speechSynthesis.getVoices());
-    const utterance = new SpeechSynthesisUtterance(chunk);
-    utterance.lang = voice?.lang || (language === "en" ? "en-US" : "es-ES");
-    if (voice) utterance.voice = voice;
-    utterance.onend = () => {
-      if (speechUtteranceRef.current !== utterance) return;
-      speechQueueIndexRef.current += 1;
-      playNextSpeechChunk();
-    };
-    utterance.onerror = () => {
-      if (speechUtteranceRef.current !== utterance) return;
-      speechQueueIndexRef.current += 1;
-      playNextSpeechChunk();
-    };
-    speechUtteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
-  }
-
   function stopSpeech() {
-    speechQueueRef.current = [];
-    speechQueueIndexRef.current = 0;
-    if (speechSupported) window.speechSynthesis.cancel();
-    speechUtteranceRef.current = null;
+    speechAbortRef.current?.abort();
+    speechAbortRef.current = null;
+    if (speechAudioRef.current) {
+      speechAudioRef.current.pause();
+      speechAudioRef.current.removeAttribute("src");
+      speechAudioRef.current.load();
+      speechAudioRef.current = null;
+    }
+    if (speechAudioUrlRef.current) URL.revokeObjectURL(speechAudioUrlRef.current);
+    speechAudioUrlRef.current = null;
     setSpeakingMessageIndex(null);
     setSpeechPaused(false);
+    setSpeechLoadingMessageIndex(null);
   }
 
-  function speakMessage(index: number, content: string) {
+  async function speakMessage(index: number, content: string) {
     if (!speechSupported) return;
-    if (speakingMessageIndex === index && speechPaused) {
-      window.speechSynthesis.resume();
+    if (speakingMessageIndex === index && speechPaused && speechAudioRef.current) {
+      await speechAudioRef.current.play();
       setSpeechPaused(false);
       return;
     }
-    if (speakingMessageIndex === index && window.speechSynthesis.speaking) {
-      window.speechSynthesis.pause();
+    if (speakingMessageIndex === index && speechAudioRef.current && !speechAudioRef.current.paused) {
+      speechAudioRef.current.pause();
       setSpeechPaused(true);
       return;
     }
 
-    window.speechSynthesis.cancel();
-    speechUtteranceRef.current = null;
+    stopSpeech();
     const speechText = toSpeechText(content);
     if (!speechText) return;
-    // Separate lines so English headings can use an English voice inside Spanish replies.
-    speechQueueRef.current = speechText.split(/\n+/).map(line => line.trim()).filter(Boolean);
-    speechQueueIndexRef.current = 0;
-    setSpeakingMessageIndex(index);
-    setSpeechPaused(false);
-    playNextSpeechChunk();
+    const controller = new AbortController();
+    speechAbortRef.current = controller;
+    setSpeechLoadingMessageIndex(index);
+    setError("");
+    try {
+      const response = await apiFetch(
+        (import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com") + "/api/v1/ai-assistant/speech",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: speechText.slice(0, 4000) }),
+          signal: controller.signal,
+        },
+      );
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(getApiErrorMessage(payload));
+      }
+      const audioBlob = await response.blob();
+      if (controller.signal.aborted) return;
+      const audioUrl = URL.createObjectURL(audioBlob);
+      speechAudioUrlRef.current = audioUrl;
+      const audio = new Audio(audioUrl);
+      speechAudioRef.current = audio;
+      audio.onended = () => stopSpeech();
+      audio.onerror = () => {
+        setError("NEXUS could not play the generated voice audio. Please try again.");
+        stopSpeech();
+      };
+      setSpeakingMessageIndex(index);
+      setSpeechLoadingMessageIndex(null);
+      await audio.play();
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      setError(cause instanceof Error ? cause.message : "Unable to generate multilingual voice audio.");
+      stopSpeech();
+    } finally {
+      if (speechAbortRef.current === controller) speechAbortRef.current = null;
+      setSpeechLoadingMessageIndex(current => current === index ? null : current);
+    }
   }
 
   function stopListening() {
@@ -295,7 +306,9 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
       stopListening();
     }
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      speechAbortRef.current?.abort();
+      speechAudioRef.current?.pause();
+      if (speechAudioUrlRef.current) URL.revokeObjectURL(speechAudioUrlRef.current);
       recognitionRef.current?.stop();
       recognitionRef.current = null;
     };
@@ -380,9 +393,9 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
                   )}
                   {message.role === "assistant" && speechSupported && (
                     <div className="nexus-ai-speech-controls" aria-label="Voice playback controls">
-                      <button type="button" onClick={() => speakMessage(index, message.content)} aria-label={speakingMessageIndex === index ? (speechPaused ? "Resume response" : "Pause response") : "Listen to response"} title={speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}>
-                        {speakingMessageIndex === index ? (speechPaused ? <Play size={13} /> : <Pause size={13} />) : <Volume2 size={13} />}
-                        <span>{speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}</span>
+                      <button type="button" onClick={() => void speakMessage(index, message.content)} disabled={speechLoadingMessageIndex === index} aria-label={speechLoadingMessageIndex === index ? "Generating voice" : speakingMessageIndex === index ? (speechPaused ? "Resume response" : "Pause response") : "Listen to response"} title={speechLoadingMessageIndex === index ? "Generating" : speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}>
+                        {speechLoadingMessageIndex === index ? <Volume2 size={13} /> : speakingMessageIndex === index ? (speechPaused ? <Play size={13} /> : <Pause size={13} />) : <Volume2 size={13} />}
+                        <span>{speechLoadingMessageIndex === index ? "Generating..." : speakingMessageIndex === index ? (speechPaused ? "Resume" : "Pause") : "Listen"}</span>
                       </button>
                       {speakingMessageIndex === index && (
                         <button type="button" onClick={stopSpeech} aria-label="Stop voice playback" title="Stop"><Square size={12} /><span>Stop</span></button>
