@@ -267,9 +267,9 @@ def _extract_elevenlabs_error(response: httpx.Response, api_key: str) -> tuple[s
         result = str(value)
         if api_key:
             result = result.replace(api_key, "[REDACTED]")
-        result = re.sub(r"(?i)(xi-api-key\\s*[:=]\\s*)[^\\s,;]+", r"\\1[REDACTED]", result)
-        result = re.sub(r"(?i)(bearer\\s+)[A-Za-z0-9._~-]+", r"\\1[REDACTED]", result)
-        result = re.sub(r"[\\r\\n\\t]+", " ", result)
+        result = re.sub(r"(?i)(xi-api-key\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", result)
+        result = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~-]+", r"\1[REDACTED]", result)
+        result = re.sub(r"[\r\n\t]+", " ", result)
         return result[:400]
 
     return sanitize(code), sanitize(message)
