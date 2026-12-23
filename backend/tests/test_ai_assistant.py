@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.routers.ai_assistant import _completion_was_truncated, _validated_provider_url
+from app.routers.ai_assistant import SpeechRequest, _completion_was_truncated, _validated_provider_url
 
 
 def test_ai_assistant_returns_documented_answer_without_external_provider(monkeypatch):
@@ -143,3 +143,26 @@ def test_chat_request_normalizes_legacy_history_payload_shapes():
     assert ChatRequest(message="next", history={"messages": [message]}).history[0].content == "previous question"
     assert ChatRequest(message="next", history={"unexpected": "shape"}).history == []
     assert ChatRequest(message="next", history="not-json").history == []
+
+
+def test_multilingual_speech_request_normalizes_text_and_enforces_provider_limit():
+    assert SpeechRequest(text="  Hola, world!  ").text == "Hola, world!"
+    assert len(SpeechRequest(text="x" * 10000).text) == 10000
+
+
+def test_multilingual_speech_request_rejects_blank_text():
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        SpeechRequest(text="   ")
+
+
+def test_multilingual_speech_endpoint_requires_authentication():
+    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as client:
+            response = client.post("/api/v1/ai-assistant/speech", json={"text": "Hola, world!"})
+        assert response.status_code == 401
+    finally:
+        app.dependency_overrides.clear()

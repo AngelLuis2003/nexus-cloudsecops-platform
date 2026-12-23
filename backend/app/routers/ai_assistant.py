@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.database import User
@@ -19,6 +19,8 @@ _MAX_HISTORY = 12
 _MAX_REQUESTS_PER_MINUTE = 20
 _request_lock = threading.Lock()
 _request_times: dict[str, deque[float]] = defaultdict(deque)
+_tts_request_times: dict[str, deque[float]] = defaultdict(deque)
+_TTS_MAX_REQUESTS_PER_MINUTE = 8
 
 
 class ChatMessage(BaseModel):
@@ -51,6 +53,18 @@ class ChatResponse(BaseModel):
     answer: str
     mode: str
     sources: list[str]
+
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=10000)
+
+    @field_validator("text")
+    @classmethod
+    def reject_blank_text(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Speech text cannot be blank.")
+        return normalized
 
 
 def _validated_provider_url() -> str | None:
@@ -205,6 +219,63 @@ async def _model_answer(payload: ChatRequest, sections: list[dict]) -> str | Non
             )
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
         return None
+
+
+
+
+@router.post("/speech", response_class=Response)
+async def generate_speech(
+    payload: SpeechRequest,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Generate one continuous multilingual voice; credentials never reach the browser."""
+    api_key = os.getenv("NEXUS_TTS_API_KEY", "").strip()
+    voice_id = os.getenv("NEXUS_TTS_VOICE_ID", "").strip()
+    if not api_key or not voice_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Multilingual voice is not configured. Set NEXUS_TTS_API_KEY and NEXUS_TTS_VOICE_ID in the backend environment.",
+        )
+    if len(voice_id) > 100 or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for char in voice_id):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The configured voice ID is invalid.")
+
+    now = time.monotonic()
+    user_id = str(current_user.id)
+    with _request_lock:
+        window = _tts_request_times[user_id]
+        while window and now - window[0] > 60:
+            window.popleft()
+        if len(window) >= _TTS_MAX_REQUESTS_PER_MINUTE:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Voice playback limit reached. Please wait one minute before trying again.",
+            )
+        window.append(now)
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=5.0)) as client:
+            upstream = await client.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+                headers={"xi-api-key": api_key, "Accept": "audio/mpeg"},
+                json={
+                    "text": payload.text,
+                    "model_id": "eleven_multilingual_v2",
+                    "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
+                },
+            )
+            upstream.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429:
+            raise HTTPException(status_code=503, detail="The voice provider quota or rate limit has been reached.") from exc
+        raise HTTPException(status_code=502, detail="The multilingual voice provider rejected the request. Check its API key and voice configuration.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="The multilingual voice provider is temporarily unavailable.") from exc
+
+    return Response(
+        content=upstream.content,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/chat", response_model=ChatResponse)
