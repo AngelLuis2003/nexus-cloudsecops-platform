@@ -183,7 +183,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     const speechText = toSpeechText(content);
     if (!speechText) return;
 
-    const spanishPattern = /[áéíóúüñ¿¡]|\\b(el|la|los|las|un|una|unos|unas|que|qué|para|con|por|como|cómo|está|son|tiene|puede|seguridad|amenaza|vulnerabilidad)\\b/i;
+    const spanishPattern = /[áéíóúüñ¿¡]|\b(hola|buenos|buenas|gracias|el|la|los|las|un|una|unos|unas|que|qué|para|con|por|como|cómo|está|son|tiene|puede|seguridad|amenaza|vulnerabilidad)\b/i;
     const language = spanishPattern.test(speechText) ? "es-ES" : "en-US";
     const voices = synth.getVoices();
     const matchingVoices = voices.filter(voice => voice.lang.toLowerCase().startsWith(language.slice(0, 2)));
