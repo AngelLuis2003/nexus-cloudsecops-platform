@@ -124,13 +124,13 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
   const [mode, setMode] = useState<"ai" | "knowledge" | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const speechAudioRef = useRef<HTMLAudioElement | null>(null);
-  const speechObjectUrlRef = useRef<string | null>(null);
+  const speechUtterancesRef = useRef<SpeechSynthesisUtterance[]>([]);
+  const speechGenerationRef = useRef(0);
   const [speakingMessageIndex, setSpeakingMessageIndex] = useState<number | null>(null);
   const [speechPaused, setSpeechPaused] = useState(false);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const speechSupported = typeof window !== "undefined" && typeof Audio !== "undefined";
+  const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
   const microphoneSupported = typeof window !== "undefined" && Boolean(
     (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition,
   );
@@ -145,34 +145,35 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
   }, [loading, open]);
 
   function stopSpeech() {
-    const audio = speechAudioRef.current;
-    if (audio) {
-      audio.pause();
-      audio.currentTime = 0;
-      audio.src = "";
-    }
-    speechAudioRef.current = null;
-    if (speechObjectUrlRef.current) URL.revokeObjectURL(speechObjectUrlRef.current);
-    speechObjectUrlRef.current = null;
+    speechGenerationRef.current += 1;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    speechUtterancesRef.current = [];
     setSpeakingMessageIndex(null);
     setSpeechPaused(false);
   }
 
-  async function speakMessage(index: number, content: string) {
+  function splitSpeechIntoChunks(text: string, maxLength = 220): string[] {
+    const chunks: string[] = [];
+    let remaining = text.trim();
+    while (remaining.length > maxLength) {
+      let splitAt = remaining.lastIndexOf(" ", maxLength);
+      if (splitAt < maxLength * 0.55) splitAt = maxLength;
+      chunks.push(remaining.slice(0, splitAt).trim());
+      remaining = remaining.slice(splitAt).trim();
+    }
+    if (remaining) chunks.push(remaining);
+    return chunks;
+  }
+
+  function speakMessage(index: number, content: string) {
+    const synth = window.speechSynthesis;
     if (speakingMessageIndex === index && speechPaused) {
-      const audio = speechAudioRef.current;
-      if (audio) {
-        try {
-          await audio.play();
-          setSpeechPaused(false);
-        } catch {
-          setError("Audio playback could not resume. Please try again.");
-        }
-      }
+      synth.resume();
+      setSpeechPaused(false);
       return;
     }
-    if (speakingMessageIndex === index && speechAudioRef.current && !speechAudioRef.current.paused) {
-      speechAudioRef.current.pause();
+    if (speakingMessageIndex === index && synth.speaking && !synth.paused) {
+      synth.pause();
       setSpeechPaused(true);
       return;
     }
@@ -182,42 +183,42 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     const speechText = toSpeechText(content);
     if (!speechText) return;
 
-    try {
-      const response = await apiFetch(
-        `${import.meta.env.VITE_API_URL || "https://nexus-cloudsecops-api.onrender.com"}/api/v1/ai-assistant/speech`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: speechText }),
-        },
-      );
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(getApiErrorMessage(payload));
-      }
+    const spanishPattern = /[áéíóúüñ¿¡]|\b(hola|buenos|buenas|gracias|el|la|los|las|un|una|unos|unas|que|qué|para|con|por|como|cómo|está|son|tiene|puede|seguridad|amenaza|vulnerabilidad)\b/i;
+    const language = spanishPattern.test(speechText) ? "es-ES" : "en-US";
+    const voices = synth.getVoices();
+    const matchingVoices = voices.filter(voice => voice.lang.toLowerCase().startsWith(language.slice(0, 2)));
+    const voice = matchingVoices.find(item => item.localService) || matchingVoices[0];
+    const generation = speechGenerationRef.current;
+    const chunks = splitSpeechIntoChunks(speechText);
+    const utterances = chunks.map((chunk, chunkIndex) => {
+      const utterance = new SpeechSynthesisUtterance(chunk);
+      utterance.lang = language;
+      if (voice) utterance.voice = voice;
+      utterance.rate = 0.96;
+      utterance.pitch = 0.95;
+      utterance.volume = 1;
+      utterance.onstart = () => {
+        if (speechGenerationRef.current === generation) setSpeakingMessageIndex(index);
+      };
+      utterance.onend = () => {
+        if (speechGenerationRef.current === generation && chunkIndex === chunks.length - 1) {
+          speechUtterancesRef.current = [];
+          setSpeakingMessageIndex(null);
+          setSpeechPaused(false);
+        }
+      };
+      utterance.onerror = event => {
+        if (speechGenerationRef.current !== generation || event.error === "canceled" || event.error === "interrupted") return;
+        stopSpeech();
+        setError("The device could not synthesize this response. Check that a Spanish or English voice is installed.");
+      };
+      return utterance;
+    });
 
-      const audioBlob = await response.blob();
-      if (!audioBlob.size) throw new Error("The voice provider returned an empty audio file.");
-      const objectUrl = URL.createObjectURL(audioBlob);
-      speechObjectUrlRef.current = objectUrl;
-      const audio = new Audio(objectUrl);
-      speechAudioRef.current = audio;
-      audio.onended = () => {
-        if (speechAudioRef.current !== audio) return;
-        stopSpeech();
-      };
-      audio.onerror = () => {
-        if (speechAudioRef.current !== audio) return;
-        stopSpeech();
-        setError("The generated voice audio could not be played in this browser.");
-      };
-      await audio.play();
-      setSpeakingMessageIndex(index);
-      setSpeechPaused(false);
-    } catch (cause) {
-      stopSpeech();
-      setError(cause instanceof Error ? cause.message : "Unable to generate multilingual voice audio.");
-    }
+    speechUtterancesRef.current = utterances;
+    setSpeakingMessageIndex(index);
+    setSpeechPaused(false);
+    utterances.forEach(utterance => synth.speak(utterance));
   }
 
   function stopListening() {
@@ -282,11 +283,9 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
       stopListening();
     }
     return () => {
-      const audio = speechAudioRef.current;
-      if (audio) audio.pause();
-      if (speechObjectUrlRef.current) URL.revokeObjectURL(speechObjectUrlRef.current);
-      speechAudioRef.current = null;
-      speechObjectUrlRef.current = null;
+      speechGenerationRef.current += 1;
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      speechUtterancesRef.current = [];
       recognitionRef.current?.stop();
       recognitionRef.current = null;
     };
@@ -403,7 +402,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
             )}
             <button type="submit" disabled={!input.trim() || loading} aria-label="Send message"><Send size={17} /></button>
           </form>
-          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Voice input uses your browser's speech recognition and requires microphone permission. Voice replies use one AI-generated multilingual voice powered by ElevenLabs (English and Spanish) and are played through your browser. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
+          <div className="nexus-ai-disclaimer">Answers use NEXUS documentation. Live data is not connected. Voice input uses your browser's speech recognition and requires microphone permission. Voice replies use your device's built-in speech synthesis; no external TTS provider, API key, or voice credits are required. Available voices depend on your device and browser. Never share passwords or secrets; configured AI providers receive submitted messages.</div>
         </section>
       )}
       <button type="button" className={`nexus-ai-launcher ${open ? "active" : ""}`} onClick={() => setOpen(value => !value)} aria-label={open ? "Hide NEXUS AI Assistant" : "Open NEXUS AI Assistant"}>
