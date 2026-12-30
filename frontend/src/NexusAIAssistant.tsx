@@ -146,7 +146,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
 
   function stopSpeech() {
     speechGenerationRef.current += 1;
-    window.speechSynthesis.cancel();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     speechUtterancesRef.current = [];
     setSpeakingMessageIndex(null);
     setSpeechPaused(false);
@@ -284,7 +284,7 @@ export default function NexusAIAssistant({ activeModule }: { activeModule: strin
     }
     return () => {
       speechGenerationRef.current += 1;
-      window.speechSynthesis.cancel();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       speechUtterancesRef.current = [];
       recognitionRef.current?.stop();
       recognitionRef.current = null;
